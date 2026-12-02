@@ -2913,6 +2913,17 @@ html.perf .leaflet-container { will-change: auto; }
 .log-pulse{pointer-events:none}
 .log-pulse span{display:block;width:44px;height:44px;border-radius:50%;border:3px solid #ffd54a;box-shadow:0 0 12px #ffd54a;animation:logPulse 1s ease-out 3}
 @keyframes logPulse{0%{transform:scale(.3);opacity:1}100%{transform:scale(1.6);opacity:0}}
+
+/* 2.0.14 sempadan: penanda lorong tikus (jalur merah) & laluan serangan (anak panah oren). Tiada filter/bayang (murah semasa pan). */
+.leak-mk i{display:block;width:14px;height:14px;margin:2px;transform:rotate(45deg);border:2px solid #1a0707;background:repeating-linear-gradient(45deg,#e53935 0 3px,#ffd6d6 3px 6px)}
+.leak-mk.leak-lo i{opacity:.6}.leak-mk.leak-hi i{border-color:#ff1744}
+.atk-mk i{display:block;width:0;height:0;margin:0 auto;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:20px solid #ff8f1f}
+.atk-mk.atk-lo i{opacity:.6}.atk-mk.atk-hi i{border-bottom-color:#ff5a00}
+#ov-leak .leak-card{max-width:320px}
+#ov-leak .leak-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;margin:4px 0 10px}
+#ov-leak .leak-bar span{display:block;height:100%}
+#ov-leak .leak-bar span.lk{background:repeating-linear-gradient(45deg,#e53935 0 6px,#b71c1c 6px 12px)}
+#ov-leak .leak-bar span.ak{background:#ff8f1f}
 </style>
 </head>
 <body>
@@ -3078,7 +3089,7 @@ html.perf .leaflet-container { will-change: auto; }
           <p class="hint" id="menu-voice-status"></p>
         </div>
         <p class="hint" id="menu-credits" data-i18n="menu.credits">© Penyumbang OpenStreetMap, CARTO, Natural Earth, Leaflet</p>
-        <p class="hint" id="menu-version" style="text-align:center;opacity:.7">v2.0.13</p>
+        <p class="hint" id="menu-version" style="text-align:center;opacity:.7">v2.0.14</p>
       </div>
     </div>
   </div>
@@ -5877,9 +5888,10 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
         }, "Ruang udara · " + nationName(p));
       }
       addZone(pn.land, {
-        color: muteColor(playerColor()), weight: 1, opacity: 0.4, fillColor: muteColor(playerColor()),
-        fillOpacity: 0.07, interactive: false
+        color: playerColor(), weight: 2, opacity: 0.95, fillColor: muteColor(playerColor()),
+        fillOpacity: 0.07, interactive: false, lineJoin: "round", smoothFactor: 1.5
       });
+      if (window.__BENTENG_CORE) window.__BENTENG_CORE._playerBorder = zoneLayers[zoneLayers.length - 1];
     }
     Object.keys(state.factions).forEach(function (id) {
       if (id === p) return;
@@ -7157,7 +7169,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     if (roll < 0.45) {
       var jets = st.units.filter(function (u) { return u.owner === id && (u.type === "fa18" || u.type === "bomber") && u.mission === "idle"; });
       if (jets.length) {
-      var tgtC = C.pick(playerCities);
+      var tgtC = (Hinv && Hinv.weakTarget && Hinv.weakTarget(id, playerCities)) || C.pick(playerCities);
       var jet = jets[0];
       jet.mission = "attack-city";
       jet.targetCity = tgtC.id;
@@ -7173,7 +7185,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       var coastsP = playerCities.filter(function (c) { return c.coastal; });
       var coastsA = myCities.filter(function (c) { return c.coastal; });
       if (coastsP.length && coastsA.length) {
-        var from = C.pick(coastsA), to = C.pick(coastsP);
+        var from = C.pick(coastsA), to = (Hinv && Hinv.weakTarget && Hinv.weakTarget(id, coastsP)) || C.pick(coastsP);
         var ships = st.units.filter(function (u) { return u.owner === id && ut(u.type).sea && u.mission === "idle"; });
         var ship = ships[0];
         if (ship) {
@@ -7819,7 +7831,9 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     if (!enemies.length) return;
     var tgt = C.pick(enemies);
     var chance = 0.35 + (p.budget.perisikan || 0) / 120 + (p.techs.siber ? 0.15 : 0) + p.education / 400;
+    var Hs0 = window.__BENTENG_HOOKS;
     chance -= (st.factions[tgt].intel.counter || 20) / 250;
+    if (Hs0 && Hs0.leakOf) chance += Hs0.leakOf(tgt) / 1000;
     var ok = Math.random() < C.clamp(chance, 0.12, 0.85);
     if (kind === "counter") {
       p.intel.counter = C.clamp(p.intel.counter + 18, 0, 100);
@@ -7871,6 +7885,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
   function closeTopSubpanel() {
     var H = window.__BENTENG_HOOKS;
     if (!el("ov-confirm").classList.contains("hidden")) { hide("ov-confirm"); return true; }
+    if (H && H.closeLeakCard && H.closeLeakCard()) return true;
     if (!el("ov-tutorial").classList.contains("hidden")) { hide("ov-tutorial"); if (S()) S().paused = false; return true; }
     if (!el("ov-menu").classList.contains("hidden")) { closeMenu(); return true; }
     if (!el("ov-setup").classList.contains("hidden") && !S()) { hide("ov-setup"); show("ov-title"); return true; }
@@ -28147,6 +28162,415 @@ function closeXBtn(id) {
     featuresInState: featuresInState,
     speed: terrainSpeed
   };
+})();
+</script>
+<script>
+/* BENTENG 2.0.14 — Sempadan jelas (negara pemain sahaja), lorong tikus & laluan serangan.
+   Visual: hanya negara pemain (2 poligon garis + 1 garis putus pertikaian + penanda kecil).
+   Kesan permainan: semua negara (nilai agregat f.leak), dikira sekali sehari. Tiada kerja per-bingkai. */
+(function () {
+  "use strict";
+  var C = window.__BENTENG_CORE, H = window.__BENTENG_HOOKS = window.__BENTENG_HOOKS || {};
+  if (!C) return;
+  function S() { return C.getStateRef && C.getStateRef(); }
+  function en() { var I = window.__BENTENG_I18N; return !!(I && I.lang && I.lang() === "en"); }
+  function tx(ms, e) { return en() ? e : ms; }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function hav(a1, o1, a2, o2) {
+    var R = 6371, dA = (a2 - a1) * Math.PI / 180, dO = (o2 - o1) * Math.PI / 180;
+    var x = Math.sin(dA / 2) * Math.sin(dA / 2) + Math.cos(a1 * Math.PI / 180) * Math.cos(a2 * Math.PI / 180) * Math.sin(dO / 2) * Math.sin(dO / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(x)));
+  }
+
+  /* ---- data: laluan penyeludupan terkenal (lat, lon) ---- */
+  function R(id, ms, e, lat, lon, lv) { return { id: id, ms: ms, en: e, lat: lat, lon: lon, lv: lv || 45 }; }
+  var ROUTES = {
+    malaysia: [
+      R("rantau-panjang", "Rantau Panjang–Sungai Golok", "Rantau Panjang–Sungai Golok", 6.02, 101.98, 62),
+      R("pengkalan-kubor", "Pengkalan Kubor", "Pengkalan Kubor", 6.22, 102.09, 50),
+      R("bukit-kayu-hitam", "Bukit Kayu Hitam", "Bukit Kayu Hitam", 6.51, 100.42, 52),
+      R("padang-besar", "Padang Besar", "Padang Besar", 6.66, 100.32, 48),
+      R("lahad-datu", "Pantai Lahad Datu", "Lahad Datu coast", 5.02, 118.40, 58),
+      R("semporna", "Perairan Semporna", "Semporna waters", 4.45, 118.70, 60),
+      R("tawau", "Tawau–Nunukan", "Tawau–Nunukan", 4.20, 117.80, 50),
+      R("tebedu", "Tebedu–Entikong", "Tebedu–Entikong", 1.03, 110.36, 46),
+      R("lubok-antu", "Lubok Antu", "Lubok Antu", 1.04, 111.83, 44),
+      R("selat-melaka-n", "Selat Melaka (Kuala Selangor)", "Strait of Malacca (Kuala Selangor)", 3.33, 101.15, 50),
+      R("selat-melaka-s", "Selat Melaka (Batu Pahat)", "Strait of Malacca (Batu Pahat)", 1.80, 102.75, 52)
+    ],
+    usa: [R("tijuana", "San Diego–Tijuana", "San Diego–Tijuana", 32.54, -117.03, 55), R("nogales", "Nogales", "Nogales", 31.33, -110.94, 50),
+      R("el-paso", "El Paso–Ciudad Juárez", "El Paso–Ciudad Juárez", 31.75, -106.48, 55), R("rgv", "Lembah Rio Grande", "Rio Grande Valley", 26.10, -98.25, 62), R("florida", "Selat Florida", "Florida Straits", 25.0, -80.6, 40)],
+    pakistan: [R("torkham", "Torkham", "Torkham", 34.10, 71.10, 60), R("chaman", "Chaman–Spin Boldak", "Chaman–Spin Boldak", 30.92, 66.45, 62), R("taftan", "Taftan", "Taftan", 28.96, 61.59, 50)],
+    thailand: [R("mae-sot", "Mae Sot–Myawaddy", "Mae Sot–Myawaddy", 16.71, 98.57, 62), R("mae-sai", "Mae Sai–Tachileik", "Mae Sai–Tachileik", 20.43, 99.88, 58),
+      R("sungai-kolok", "Sungai Kolok", "Su-ngai Kolok", 6.03, 101.97, 55), R("aranyaprathet", "Aranyaprathet–Poipet", "Aranyaprathet–Poipet", 13.66, 102.55, 50)],
+    india: [R("petrapole", "Petrapole–Benapole", "Petrapole–Benapole", 23.04, 88.88, 55), R("dhubri", "Dhubri (Assam)", "Dhubri (Assam)", 26.02, 89.97, 58),
+      R("punjab", "Sempadan Punjab", "Punjab border", 31.60, 74.57, 50), R("moreh", "Moreh–Tamu", "Moreh–Tamu", 24.25, 94.30, 52)],
+    bangladesh: [R("benapole", "Benapole", "Benapole", 23.04, 88.90, 55), R("teknaf", "Teknaf–Maungdaw", "Teknaf–Maungdaw", 20.86, 92.30, 62), R("sylhet", "Sempadan Sylhet", "Sylhet border", 25.15, 91.95, 48)],
+    turkey: [R("kilis", "Kilis–Öncüpınar", "Kilis–Öncüpınar", 36.65, 37.08, 58), R("reyhanli", "Reyhanlı", "Reyhanlı", 36.24, 36.57, 60), R("evros", "Evros–Edirne", "Evros–Edirne", 41.66, 26.56, 52), R("ayvalik", "Pantai Ayvalık–Lesbos", "Ayvalık–Lesbos coast", 39.32, 26.62, 50)],
+    indonesia: [R("batam", "Batam–Riau", "Batam–Riau", 1.10, 104.05, 55), R("entikong", "Entikong", "Entikong", 1.00, 110.35, 48), R("nunukan", "Nunukan", "Nunukan", 4.10, 117.66, 52),
+      R("dumai", "Dumai", "Dumai", 1.68, 101.45, 55), R("atambua", "Atambua–Timor-Leste", "Atambua–Timor-Leste", -9.10, 124.92, 45)],
+    philippines: [R("tawi-tawi", "Tawi-Tawi", "Tawi-Tawi", 5.03, 119.77, 60), R("jolo", "Jolo (Sulu)", "Jolo (Sulu)", 6.05, 121.00, 58), R("zamboanga", "Zamboanga", "Zamboanga", 6.91, 122.07, 50)],
+    myanmar: [R("myawaddy", "Myawaddy", "Myawaddy", 16.69, 98.51, 62), R("tachileik", "Tachileik", "Tachileik", 20.45, 99.88, 62), R("muse", "Muse–Ruili", "Muse–Ruili", 23.99, 97.90, 58), R("maungdaw", "Maungdaw", "Maungdaw", 20.82, 92.37, 55)],
+    china: [R("ruili", "Ruili", "Ruili", 24.01, 97.85, 55), R("dongxing", "Dongxing–Móng Cái", "Dongxing–Mong Cai", 21.55, 107.97, 50), R("hekou", "Hekou–Lào Cai", "Hekou–Lao Cai", 22.50, 103.95, 48)],
+    vietnam: [R("mong-cai", "Móng Cái", "Mong Cai", 21.52, 107.96, 50), R("lao-cai", "Lào Cai", "Lao Cai", 22.49, 103.97, 48), R("moc-bai", "Mộc Bài–Bavet", "Moc Bai–Bavet", 11.07, 106.16, 50)],
+    cambodia: [R("poipet", "Poipet", "Poipet", 13.66, 102.56, 55), R("bavet", "Bavet", "Bavet", 11.07, 106.13, 50), R("koh-kong", "Koh Kong", "Koh Kong", 11.62, 102.98, 45)],
+    laos: [R("ton-pheung", "Segi Tiga Emas", "Golden Triangle", 20.36, 100.10, 62), R("huay-xai", "Huay Xai", "Huay Xai", 20.27, 100.41, 50), R("boten", "Boten", "Boten", 21.19, 101.67, 48)],
+    iran: [R("mirjaveh", "Mirjaveh", "Mirjaveh", 29.02, 61.45, 58), R("dogharoun", "Dogharoun–Islam Qala", "Dogharoun–Islam Qala", 34.55, 61.08, 60), R("hormozgan", "Pantai Hormozgan", "Hormozgan coast", 26.95, 56.20, 52)],
+    saudi: [R("jazan", "Jazan", "Jazan", 16.90, 42.90, 60), R("najran", "Najran", "Najran", 17.50, 44.10, 55), R("haditha", "Al-Haditha", "Al-Haditha", 31.47, 37.15, 45)],
+    egypt: [R("rafah", "Rafah", "Rafah", 31.28, 34.24, 55), R("salloum", "Salloum", "Salloum", 31.55, 25.15, 50), R("halaib", "Halaib", "Halaib", 22.22, 36.65, 45)],
+    russia: [R("orenburg", "Orenburg–Kazakhstan", "Orenburg–Kazakhstan", 51.0, 55.5, 45), R("blagoveshchensk", "Blagoveshchensk–Heihe", "Blagoveshchensk–Heihe", 50.26, 127.53, 45), R("kaliningrad", "Kaliningrad", "Kaliningrad", 54.70, 20.50, 40)],
+    "south-africa": [R("beitbridge", "Beitbridge", "Beitbridge", -22.22, 30.00, 58), R("lebombo", "Lebombo–Ressano Garcia", "Lebombo–Ressano Garcia", -25.44, 31.98, 52), R("maseru", "Maseru Bridge", "Maseru Bridge", -29.31, 27.48, 45)],
+    brazil: [R("foz", "Foz do Iguaçu (Tiga Sempadan)", "Foz do Iguaçu (Triple Frontier)", -25.55, -54.58, 60), R("tabatinga", "Tabatinga–Leticia", "Tabatinga–Leticia", -4.25, -69.94, 58), R("ponta-pora", "Ponta Porã", "Ponta Porã", -22.54, -55.73, 52)],
+    france: [R("calais", "Calais", "Calais", 50.96, 1.85, 55), R("ventimiglia", "Menton–Ventimiglia", "Menton–Ventimiglia", 43.78, 7.53, 48), R("marseille", "Pelabuhan Marseille", "Port of Marseille", 43.33, 5.35, 45)],
+    uk: [R("dover", "Selat Dover", "Strait of Dover", 51.12, 1.33, 55), R("kent-coast", "Pantai Kent", "Kent coast", 51.36, 1.42, 50), R("felixstowe", "Felixstowe", "Felixstowe", 51.95, 1.33, 45)],
+    germany: [R("passau", "Passau", "Passau", 48.57, 13.47, 48), R("frankfurt-oder", "Frankfurt (Oder)", "Frankfurt (Oder)", 52.34, 14.55, 45), R("hamburg", "Pelabuhan Hamburg", "Port of Hamburg", 53.54, 9.97, 48)],
+    singapore: [R("woodlands", "Tambak Woodlands", "Woodlands Causeway", 1.45, 103.77, 50), R("tuas", "Tuas", "Tuas", 1.30, 103.63, 45), R("tekong", "Perairan Pulau Tekong", "Pulau Tekong waters", 1.40, 104.05, 45)],
+    brunei: [R("kuala-lurah", "Kuala Lurah", "Kuala Lurah", 4.73, 114.85, 45), R("labu", "Labu–Lawas", "Labu–Lawas", 4.65, 115.25, 42)],
+    "north-korea": [R("sinuiju", "Sinuiju–Dandong", "Sinuiju–Dandong", 40.10, 124.40, 55), R("hyesan", "Hyesan", "Hyesan", 41.40, 128.18, 58)],
+    "south-korea": [R("incheon", "Perairan Incheon", "Incheon waters", 37.45, 126.40, 40), R("busan", "Pelabuhan Busan", "Port of Busan", 35.10, 129.04, 42)],
+    japan: [R("tsushima", "Tsushima", "Tsushima", 34.40, 129.33, 40), R("okinawa", "Perairan Okinawa", "Okinawa waters", 26.30, 127.70, 38)],
+    australia: [R("torres", "Selat Torres", "Torres Strait", -10.20, 142.20, 50), R("ashmore", "Terumbu Ashmore", "Ashmore Reef", -12.25, 123.00, 50), R("darwin", "Pantai Darwin", "Darwin coast", -12.40, 130.80, 42)],
+    taiwan: [R("kinmen", "Kinmen", "Kinmen", 24.45, 118.38, 45), R("penghu", "Penghu", "Penghu", 23.57, 119.58, 40)]
+  };
+  /* Bahagian sempadan dipertikai (kotak lat/lon) — ikut pendirian rasmi Malaysia: garis Malaysia dilukis, bahagian OBP bergaris putus. */
+  var DISPUTED = {
+    malaysia: [[1.85, 2.15, 109.50, 109.75], [4.05, 4.25, 117.55, 117.95], [4.15, 4.45, 115.50, 116.90]],
+    indonesia: [[1.85, 2.15, 109.50, 109.75], [4.05, 4.25, 117.55, 117.95], [4.15, 4.45, 115.50, 116.90]],
+    india: [[32.3, 37.1, 72.5, 80.5], [26.5, 29.5, 91.5, 97.5]],
+    pakistan: [[32.3, 37.1, 72.5, 80.5]],
+    china: [[34.0, 36.2, 77.8, 80.6], [26.5, 29.5, 91.5, 97.5]],
+    thailand: [[14.3, 14.5, 104.5, 104.8]],
+    cambodia: [[14.3, 14.5, 104.5, 104.8]]
+  };
+
+  /* ---- geometri pemain (dibina sekali per negara) ---- */
+  var geo = { nid: null, verts: [] };
+  function playerVerts(nid) {
+    if (geo.nid === nid && geo.verts.length) return geo.verts;
+    var nd = C.nationData(nid), out = [];
+    var rings = (nd && nd.land) || [];
+    var total = 0; rings.forEach(function (r) { total += r.length; });
+    var step = Math.max(1, Math.floor(total / 260));
+    rings.forEach(function (r) { for (var i = 0; i < r.length; i += step) out.push([r[i][1], r[i][0]]); });
+    geo.nid = nid; geo.verts = out;
+    return out;
+  }
+  function nearestVert(nid, lat, lon) {
+    var v = playerVerts(nid), best = null, bd = 1e9;
+    for (var i = 0; i < v.length; i++) { var d = hav(lat, lon, v[i][0], v[i][1]); if (d < bd) { bd = d; best = v[i]; } }
+    return best ? { lat: best[0], lon: best[1], d: bd } : null;
+  }
+  /* sandaran: 2–4 titik di sempadan darat (dekat negara lain) atau pantai */
+  function fallbackRoutes(nid) {
+    var v = playerVerts(nid), others = [];
+    Object.keys((S() || {}).factions || {}).forEach(function (o) {
+      if (o === nid) return;
+      var nd = C.nationData(o); if (!nd || !nd.land) return;
+      nd.land.forEach(function (r) { for (var i = 0; i < r.length; i += 6) others.push([r[i][1], r[i][0]]); });
+    });
+    var land = [];
+    for (var i = 0; i < v.length; i += 2) {
+      for (var j = 0; j < others.length; j++) {
+        if (Math.abs(others[j][0] - v[i][0]) < 0.4 && Math.abs(others[j][1] - v[i][1]) < 0.4) { land.push(v[i]); break; }
+      }
+    }
+    var pool = land.length >= 2 ? land : v, pick = [], n = Math.min(4, Math.max(2, Math.floor(pool.length / 20) || 2));
+    for (var k = 0; k < n && pool.length; k++) pick.push(pool[Math.floor((k + 0.5) * pool.length / n)]);
+    return pick.map(function (p, idx) {
+      return R("auto-" + idx, (land.length >= 2 ? "Lintasan sempadan " : "Pantai terdedah ") + (idx + 1), (land.length >= 2 ? "Border crossing " : "Exposed coast ") + (idx + 1), p[0], p[1], 45);
+    });
+  }
+  function nearestProvince(nid, lat, lon) {
+    var SD = window.STATEDATA && window.STATEDATA.states, best = null, bd = 1e9;
+    if (!SD) return null;
+    for (var i = 0; i < SD.length; i++) {
+      var x = SD[i]; if (x.nation !== nid) continue;
+      var d = Math.abs(x.lat - lat) + Math.abs(x.lon - lon);
+      if (d < bd) { bd = d; best = x.id; }
+    }
+    return best;
+  }
+
+  /* ---- keadaan (simpan dalam state; migrasi = cipta bila tiada) ---- */
+  function ensure() {
+    var s = S(); if (!s || !s.player || !s.factions) return null;
+    if (!s.sempadan || s.sempadan.nid !== s.player) {
+      var defs = (ROUTES[s.player] || []).slice();
+      if (!defs.length) defs = fallbackRoutes(s.player);
+      var pts = {};
+      defs.forEach(function (d) {
+        pts[d.id] = { id: d.id, ms: d.ms, en: d.en, lat: d.lat, lon: d.lon, lv: d.lv, n: 0, posts: 0, prov: nearestProvince(s.player, d.lat, d.lon) };
+      });
+      s.sempadan = { nid: s.player, v: 1, pts: pts, atk: {}, guard: {}, cnt: { army: 0, police: 0, post: 0 } };
+    }
+    var sp = s.sempadan;
+    sp.atk = sp.atk || {}; sp.guard = sp.guard || {}; sp.cnt = sp.cnt || { army: 0, police: 0, post: 0 };
+    Object.keys(s.factions).forEach(function (id) {
+      var f = s.factions[id];
+      if (f && typeof f.leak !== "number") f.leak = 30 + Math.random() * 25;
+    });
+    return sp;
+  }
+  function playerLeak(sp) {
+    var ks = Object.keys(sp.pts), t = 0;
+    ks.forEach(function (k) { t += sp.pts[k].lv; });
+    return ks.length ? t / ks.length : 0;
+  }
+
+  /* ---- laluan serangan (dinamik: hubungan, perang, kekuatan, kawalan) ---- */
+  function hostility(s, id) {
+    var p = s.factions[s.player], f = s.factions[id];
+    if (!f || !f.alive || f.ephemeral || id === s.player) return 0;
+    var tr = (p.treaties || {})[id], rel = (p.relations && p.relations[id] != null) ? p.relations[id] : ((f.relations || {})[s.player] || 0);
+    if (tr === "pakatan" || tr === "union") return 0;
+    if (tr === "perang") return 1;
+    if (rel <= -40) return 0.65;
+    if (rel <= -20) return 0.4;
+    if (rel <= 0) return 0.18;
+    return 0;
+  }
+  function updateAttackRoutes() {
+    var s = S(), sp = ensure(); if (!sp) return;
+    var cap = C.nationData(s.player) && C.CITY_BY_ID[C.nationData(s.player).capital];
+    var cand = [];
+    Object.keys(s.factions).forEach(function (id) {
+      var h = hostility(s, id); if (h <= 0) return;
+      var nd = C.nationData(id), ec = nd && C.CITY_BY_ID[nd.capital];
+      if (!ec) return;
+      var nv = nearestVert(s.player, ec.lat, ec.lon); if (!nv) return;
+      if (nv.d > 3500) return;
+      var near = clamp(1 - nv.d / 3500, 0, 1);
+      var mil = 0; (s.units || []).forEach(function (u) { if (u.owner === id && u.hp > 0) mil++; });
+      var guardUnits = 0; (s.units || []).forEach(function (u) { if (u.owner === s.player && u.hp > 0 && Math.abs(u.lat - nv.lat) < 0.8 && Math.abs(u.lon - nv.lon) < 0.8) guardUnits++; });
+      var g = sp.guard[id] || 0;
+      var risk = 100 * h * (0.45 + 0.55 * near) * (0.7 + Math.min(0.6, mil / 40)) - g - guardUnits * 6;
+      risk = clamp(Math.round(risk), 0, 100);
+      if (risk < 8) return;
+      cand.push({ id: "atk-" + id, enemy: id, lat: nv.lat, lon: nv.lon, risk: risk, cap: cap ? [cap.lat, cap.lon] : null });
+    });
+    cand.sort(function (a, b) { return b.risk - a.risk; });
+    var atk = {};
+    cand.slice(0, 4).forEach(function (c) { atk[c.id] = c; });
+    sp.atk = atk;
+  }
+  /* AI pilih bandar pemain berhampiran laluan paling lemah (dipanggil oleh maybeInvade) */
+  H.weakTarget = function (enemyId, cities) {
+    try {
+      var s = S(), sp = s && s.sempadan, r = sp && sp.atk && sp.atk["atk-" + enemyId];
+      if (!r || !cities || !cities.length || r.risk < 20 || Math.random() > 0.7) return null;
+      var best = null, bd = 1e9;
+      cities.forEach(function (c) { var d = Math.abs(c.lat - r.lat) + Math.abs(c.lon - r.lon); if (d < bd) { bd = d; best = c; } });
+      return best;
+    } catch (e) { return null; }
+  };
+  /* risiko kebocoran sasaran untuk misi perisikan (sama untuk semua negara) */
+  H.leakOf = function (id) { var s = S(), f = s && s.factions[id]; return f && typeof f.leak === "number" ? f.leak : 0; };
+
+  /* ---- tick harian: semua negara ---- */
+  function fxOf(id) { try { var u = C.unitCost("truck", id); return u && u.wang ? u.wang / 3e5 : 1; } catch (e) { return 1; } }
+  function dailyTax(f) { return (f.gdp || 0) * ((f.taxRate || 18) / 100) / 365; }
+  function dayTick() {
+    var s = S(), sp = ensure(); if (!sp || s.over) return;
+    var dAI = ((s.difficulty != null ? s.difficulty : 40) / 100);
+    Object.keys(sp.pts).forEach(function (k) {
+      var p = sp.pts[k];
+      p.lv = clamp(p.lv + 0.7 / (1 + p.posts), 0, 100);
+    });
+    Object.keys(sp.guard).forEach(function (k) { sp.guard[k] = Math.max(0, sp.guard[k] * 0.985 - 0.05); });
+    Object.keys(s.factions).forEach(function (id) {
+      var f = s.factions[id];
+      if (!f || !f.alive || f.ephemeral) return;
+      if (id === s.player) f.leak = playerLeak(sp);
+      else {
+        f.leak = clamp(f.leak + 0.5, 0, 100);
+        f._leakN = f._leakN || 0;
+        var cost = 4e6 * fxOf(id) * Math.pow(1.3, f._leakN);
+        if (f.leak > 55 && (f.treasury || 0) > cost * 20 && Math.random() < 0.35 + 0.3 * dAI) {
+          f.treasury -= cost; f.leak = clamp(f.leak - 30, 0, 100); f._leakN++;
+          f.approval = clamp((typeof f.approval === "number" ? f.approval : 50) - 0.15, 0, 100);
+        }
+      }
+      var L = f.leak / 100;
+      if (f.realEcon) f.treasury = (f.treasury || 0) - dailyTax(f) * 0.03 * L;
+      f.intel = f.intel || { counter: 20, cooldown: 0 };
+      if (L > 0.4) f.intel.counter = Math.max(5, (f.intel.counter || 20) - 0.12 * L);
+      f.approval = clamp((typeof f.approval === "number" ? f.approval : 50) - 0.015 * L, 0, 100);
+    });
+    if (s.resources) s.resources.wang = s.factions[s.player].treasury;
+    s.crime = clamp((s.crime || 18) + 0.04 * (s.factions[s.player].leak / 100), 2, 80);
+    if (s.provinces) Object.keys(sp.pts).forEach(function (k) {
+      var p = sp.pts[k], pr = p.prov && s.provinces[p.prov];
+      if (pr && typeof pr.unrest === "number" && p.lv > 50) pr.unrest = clamp(pr.unrest + 0.06 * (p.lv / 100), 0, 80);
+    });
+    updateAttackRoutes();
+    refreshMarkers();
+  }
+
+  /* ---- tindakan pemain ---- */
+  var ACT = {
+    army: { base: 6e6, cut: 40, ap: 0.5, un: 3, ms: "Hantar tentera", en: "Send army" },
+    police: { base: 2.5e6, cut: 25, ap: 0.25, un: 1.5, ms: "Hantar polis", en: "Send police" },
+    post: { base: 14e6, cut: 20, ap: 0.15, un: 0.5, ms: "Bina pos kawalan", en: "Build checkpoint" }
+  };
+  function actCost(kind) {
+    var s = S(), sp = ensure();
+    return ACT[kind].base * fxOf(s.player) * Math.pow(1.35, sp.cnt[kind] || 0);
+  }
+  function doAct(ptId, kind) {
+    var s = S(), sp = ensure(), a = ACT[kind]; if (!sp || !a) return;
+    var f = s.factions[s.player], cost = actCost(kind);
+    var cash = s.resources ? s.resources.wang : f.treasury;
+    if (cash < cost) { C.toast(tx("Dana tidak mencukupi", "Insufficient funds"), "bad"); return; }
+    if (s.resources) s.resources.wang -= cost;
+    f.treasury = s.resources ? s.resources.wang : f.treasury - cost;
+    sp.cnt[kind] = (sp.cnt[kind] || 0) + 1;
+    var p = sp.pts[ptId], r = sp.atk[ptId], name;
+    if (p) {
+      p.lv = clamp(p.lv - a.cut, 0, 100); p.n++;
+      if (kind === "post") p.posts++;
+      name = en() ? p.en : p.ms;
+      var pr = p.prov && s.provinces && s.provinces[p.prov];
+      if (pr && typeof pr.unrest === "number") pr.unrest = clamp(pr.unrest + a.un, 0, 80);
+      f.leak = playerLeak(sp);
+    } else if (r) {
+      sp.guard[r.enemy] = Math.min(60, (sp.guard[r.enemy] || 0) + (kind === "post" ? 25 : 18));
+      name = tx("Laluan dari ", "Route from ") + C.nationName(r.enemy);
+      updateAttackRoutes();
+    }
+    f.approval = clamp((typeof f.approval === "number" ? f.approval : 50) - a.ap, 0, 100);
+    var lat = p ? p.lat : r ? r.lat : null, lon = p ? p.lon : r ? r.lon : null;
+    C.log((en() ? a.en : a.ms) + ": " + name, { sev: "low", own: true, lat: lat, lon: lon });
+    C.toast((en() ? a.en : a.ms) + ": " + name, "good");
+    refreshMarkers();
+    openCard(ptId);
+    try { C.saveGameSoon && C.saveGameSoon(); } catch (e) {}
+  }
+
+  /* ---- visual: sempadan pemain ---- */
+  var layers = { casing: null, top: null, dash: null, group: null, z: -1 };
+  function zW(z) { return clamp(0.7 + (z - 3) * 0.45, 0.8, 3.2); }
+  function drawBorder() {
+    var map = C.getMap && C.getMap(), s = S();
+    if (!map || !s || !window.L) return;
+    ["casing", "dash"].forEach(function (k) { if (layers[k]) { try { map.removeLayer(layers[k]); } catch (e) {} layers[k] = null; } });
+    layers.top = null;
+    var nd = C.nationData(s.player); if (!nd || !nd.land) return;
+    var ll = nd.land.map(function (r) { return r.map(function (p) { return [p[1], p[0]]; }); });
+    var col = (C.playerColor && C.playerColor()) || nd.color || "#1db894";
+    var w = zW(map.getZoom());
+    layers.casing = L.polygon(ll, { color: "#0b0f12", weight: w + 1.8, opacity: 0.85, fill: false, interactive: false, lineJoin: "round", smoothFactor: 1.5 }).addTo(map);
+    try { layers.casing.bringToBack(); } catch (eB) {}
+    layers.top = C._playerBorder || null;
+    if (layers.top) layers.top.setStyle({ color: col, weight: w, opacity: 0.95 });
+    var boxes = DISPUTED[s.player];
+    if (boxes) {
+      var segs = [];
+      ll.forEach(function (r) {
+        var cur = [];
+        r.forEach(function (p) {
+          var inb = boxes.some(function (b) { return p[0] >= b[0] && p[0] <= b[1] && p[1] >= b[2] && p[1] <= b[3]; });
+          if (inb) cur.push(p); else { if (cur.length > 1) segs.push(cur); cur = []; }
+        });
+        if (cur.length > 1) segs.push(cur);
+      });
+      if (segs.length) layers.dash = L.polyline(segs, { color: "#0b0f12", weight: w + 0.4, opacity: 1, dashArray: "5 6", interactive: false, smoothFactor: 1.5 }).addTo(map);
+    }
+    layers.z = map.getZoom();
+  }
+  function restyle() {
+    var map = C.getMap && C.getMap(); if (!map) return;
+    var z = map.getZoom(); if (z === layers.z) return;
+    layers.z = z; var w = zW(z);
+    if (layers.casing) layers.casing.setStyle({ weight: w + 1.8 });
+    if (layers.top) layers.top.setStyle({ weight: w });
+    if (layers.dash) layers.dash.setStyle({ weight: w + 0.4 });
+    if (layers.group) { var show = z >= 4; var on = map.hasLayer(layers.group); if (show && !on) layers.group.addTo(map); else if (!show && on) map.removeLayer(layers.group); }
+  }
+  /* ---- visual: penanda (pemain sahaja) ---- */
+  function lvCls(v) { return v >= 67 ? "hi" : v >= 34 ? "md" : "lo"; }
+  function bearing(a1, o1, a2, o2) { return Math.atan2(o2 - o1, a2 - a1) * 180 / Math.PI; }
+  function refreshMarkers() {
+    var map = C.getMap && C.getMap(), s = S(), sp = s && s.sempadan;
+    if (!map || !sp || !window.L) return;
+    if (!layers.group) layers.group = L.layerGroup();
+    layers.group.clearLayers();
+    Object.keys(sp.pts).forEach(function (k) {
+      var p = sp.pts[k];
+      var ic = L.divIcon({ className: "leak-mk leak-" + lvCls(p.lv), html: "<i></i>", iconSize: [18, 18], iconAnchor: [9, 9] });
+      var m = L.marker([p.lat, p.lon], { icon: ic, keyboard: false, riseOnHover: false });
+      m.on("click", function () { openCard(k); });
+      layers.group.addLayer(m);
+    });
+    Object.keys(sp.atk || {}).forEach(function (k) {
+      var r = sp.atk[k];
+      var deg = r.cap ? bearing(r.lat, r.lon, r.cap[0], r.cap[1]) : 0;
+      var ic = L.divIcon({ className: "atk-mk atk-" + lvCls(r.risk), html: '<i style="transform:rotate(' + Math.round(deg) + 'deg)"></i>', iconSize: [24, 24], iconAnchor: [12, 12] });
+      var m = L.marker([r.lat, r.lon], { icon: ic, keyboard: false });
+      m.on("click", function () { openCard(k); });
+      layers.group.addLayer(m);
+    });
+    var show = map.getZoom() >= 4;
+    if (show && !map.hasLayer(layers.group)) layers.group.addTo(map);
+    if (!show && map.hasLayer(layers.group)) map.removeLayer(layers.group);
+  }
+  /* ---- kad penanda ---- */
+  function el(id) { return document.getElementById(id); }
+  function card() {
+    var ov = el("ov-leak"); if (ov) return ov;
+    ov = document.createElement("div"); ov.id = "ov-leak"; ov.className = "overlay hidden";
+    ov.innerHTML = '<div class="card leak-card"><h3 id="leak-n"></h3><p id="leak-m"></p><div class="leak-bar"><span id="leak-b"></span></div><div class="stack" id="leak-btns"></div></div>';
+    document.body.appendChild(ov);
+    ov.addEventListener("click", function (e) {
+      if (e.target === ov) { ov.classList.add("hidden"); return; }
+      var b = e.target.closest && e.target.closest("[data-leak]");
+      if (!b) return;
+      var a = b.getAttribute("data-leak"), id = b.getAttribute("data-pt");
+      if (a === "close") { ov.classList.add("hidden"); return; }
+      doAct(id, a);
+    });
+    return ov;
+  }
+  function openCard(id) {
+    var s = S(), sp = ensure(); if (!sp) return;
+    var p = sp.pts[id], r = sp.atk[id]; if (!p && !r) return;
+    var ov = card();
+    var v = p ? p.lv : r.risk;
+    el("leak-n").textContent = p ? (en() ? p.en : p.ms) : tx("Laluan serangan: ", "Attack route: ") + C.nationName(r.enemy);
+    el("leak-m").textContent = p ? tx("Kebocoran ", "Leak ") + Math.round(v) + "%" + (p.posts ? " · " + tx("Pos ", "Posts ") + p.posts : "")
+      : tx("Risiko ", "Risk ") + Math.round(v) + "%";
+    var bar = el("leak-b"); bar.style.width = Math.round(v) + "%"; bar.className = p ? "lk" : "ak";
+    var kinds = p ? ["army", "police", "post"] : ["army", "post"];
+    var html = kinds.map(function (k) {
+      var lab = k === "army" && !p ? tx("Kerahkan tentera", "Deploy army") : (en() ? ACT[k].en : ACT[k].ms);
+      return '<button class="btn" data-leak="' + k + '" data-pt="' + id + '">' + lab + " · " + (C.fmtMoney ? C.fmtMoney(actCost(k)) : C.fmt(actCost(k))) + "</button>";
+    }).join("") + '<button class="btn" data-leak="close">' + tx("Tutup", "Close") + "</button>";
+    el("leak-btns").innerHTML = html;
+    ov.classList.remove("hidden");
+  }
+  H.openLeakCard = openCard;
+  H.closeLeakCard = function () { var o = el("ov-leak"); if (o && !o.classList.contains("hidden")) { o.classList.add("hidden"); return true; } return false; };
+
+  /* ---- sambungan ---- */
+  var bound = false;
+  function bindMap() {
+    var map = C.getMap && C.getMap(); if (!map || bound) return;
+    bound = true;
+    map.on("zoomend", restyle);
+  }
+  function fullRefresh() {
+    try { ensure(); bindMap(); drawBorder(); updateAttackRoutes(); refreshMarkers(); } catch (e) { try { console.warn("sempadan", e); } catch (e2) {} }
+  }
+  var prevDZ = C.drawZones;
+  C.drawZones = function () {
+    var r = prevDZ && prevDZ.apply(this, arguments);
+    try { bindMap(); drawBorder(); refreshMarkers(); } catch (e) {}
+    return r;
+  };
+  var prevNew = H.onNewGame, prevLoad = H.onLoadGame, prevDay = H.onDayTick;
+  H.onNewGame = function () { if (prevNew) prevNew.apply(this, arguments); geo.nid = null; fullRefresh(); };
+  H.onLoadGame = function () { if (prevLoad) prevLoad.apply(this, arguments); geo.nid = null; fullRefresh(); };
+  H.onDayTick = function () { if (prevDay) prevDay.apply(this, arguments); try { dayTick(); } catch (e) {} };
+  window.__BENTENG_SEMPADAN = { ensure: ensure, dayTick: dayTick, refresh: fullRefresh, routes: ROUTES, openCard: openCard };
 })();
 </script>
 <script>
