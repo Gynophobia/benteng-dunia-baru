@@ -2813,6 +2813,17 @@ html.perf .leaflet-container { will-change: auto; }
 .crit-mark.hurt .bld-ico { border-color: #e08a3c; }
 .crit-mark.down { --tone: #e5484d; }
 .bld-mark.mine { /* player already tone-player */ }
+
+/* v2.0.10 country labels (MS/EN Latin) + carto tiles without local-script labels */
+.country-lbl { font: 700 11px/1.15 var(--font-ui, sans-serif); letter-spacing: 0.03em; color: #e4e8e5; text-align: center; white-space: nowrap; pointer-events: none; text-shadow: 0 1px 2px #000, 0 0 8px rgba(0,0,0,.85); }
+#map.basemap-carto .leaflet-tile-pane { filter: none; }
+#map.basemap-carto { background: #0a1216; }
+/* At world zoom, country names replace the small foreign city-code badges so labels stay readable. */
+#map[data-z="2"] .city-pin[data-cc]::after,
+#map[data-z="3"] .city-pin[data-cc]::after,
+#map[data-z="4"] .city-pin[data-cc]::after,
+#map[data-z="5"] .city-pin[data-cc]::after { display: none; }
+.country-lbl { transform: translateY(-14px); }
 </style>
 </head>
 <body>
@@ -2976,8 +2987,8 @@ html.perf .leaflet-container { will-change: auto; }
             <input type="range" id="menu-vol-voice" min="0" max="100" value="85" step="1" aria-label="Suara"></div>
           <p class="hint" id="menu-voice-status"></p>
         </div>
-        <p class="hint" id="menu-credits" data-i18n="menu.credits">© Penyumbang OpenStreetMap, Natural Earth, Leaflet</p>
-        <p class="hint" id="menu-version" style="text-align:center;opacity:.7">v2.0.9</p>
+        <p class="hint" id="menu-credits" data-i18n="menu.credits">© Penyumbang OpenStreetMap, CARTO, Natural Earth, Leaflet</p>
+        <p class="hint" id="menu-version" style="text-align:center;opacity:.7">v2.0.10</p>
       </div>
     </div>
   </div>
@@ -4785,15 +4796,42 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       + "Peluang serangan AI " + Math.round(p.attackNew * 100) + "% (" + Math.round(p.attackWar * 100) + "% semasa perang), jeda tindakan AI "
       + fmtMul(p.aiCd, false) + ". Ekonomi: buruh " + Math.round(p.labour * 100) + "%, pertanian " + Math.round(p.agri * 100) + "%.";
   }
+  /* v2.0.10: map labels follow the game language (MS/EN) and never use non-Latin scripts. */
+  var NONLATIN_RE = /[^\u0000-\u024F\u1E00-\u1EFF\u2C60-\u2C7F\uA720-\uA7FF\uAB30-\uAB6F\s0-9\-'’`.(),/+:&]/;
+  function isLatinText(s) {
+    return !!(s && String(s).trim() && !NONLATIN_RE.test(String(s)));
+  }
+  function toLatinText(s) {
+    s = String(s || "").trim();
+    if (!s) return "";
+    try { s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (e0) {}
+    return s.replace(new RegExp(NONLATIN_RE.source, "g"), " ").replace(/\s+/g, " ").trim();
+  }
+  function placeLabel(opts) {
+    opts = opts || {};
+    var en = isEn();
+    var tags = opts.tags || {};
+    var list = en
+      ? [opts.en, opts.nameEn, tags["name:en"], tags.int_name, tags["name:ascii"], opts.ms, opts.nameMs, tags["name:ms"], opts.name, tags.name]
+      : [opts.ms, opts.nameMs, tags["name:ms"], opts.en, opts.nameEn, tags["name:en"], tags.int_name, tags["name:ascii"], opts.name, tags.name];
+    var i, n;
+    for (i = 0; i < list.length; i++) {
+      n = list[i] && String(list[i]).trim();
+      if (n && isLatinText(n)) return n;
+    }
+    for (i = 0; i < list.length; i++) {
+      n = toLatinText(list[i]);
+      if (n) return n;
+    }
+    return opts.fallback || "";
+  }
+  var CITY_EN = { singapore: "Singapore", kaherah: "Cairo", "mexico-city": "Mexico City", "sao-paulo": "São Paulo", rome: "Rome" };
+  var CITY_MS = { singapore: "Singapura", kaherah: "Kaherah", "mexico-city": "Bandar Raya Mexico", "sao-paulo": "Sao Paulo", rome: "Rom" };
   function cityDisplayName(base) {
     if (!base) return "";
-    if (isEn()) {
-      if (base.id === "singapore" || base.name === "Singapura") return "Singapore";
-      if (base.name === "Kaherah") return "Cairo";
-      if (base.id === "sao-paulo") return "São Paulo";
-      if (base.id === "mexico-city" || base.name === "Bandar Raya Mexico" || base.name === "Bandar Mexico") return "Mexico City";
-    }
-    return base.name;
+    var table = isEn() ? CITY_EN : CITY_MS;
+    if (table[base.id]) return table[base.id];
+    return placeLabel({ name: base.name, en: base.nameEn, ms: base.nameMs }) || base.name;
   }
   function treatyLabel(status) {
     var I = window.__BENTENG_I18N;
@@ -5431,14 +5469,16 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     usingOffline = true;
     tileOk = true; /* gameplay can proceed without OSM */
     var el = document.getElementById("map");
-    if (el) el.classList.add("basemap-offline");
+    if (el) { el.classList.add("basemap-offline"); el.classList.remove("basemap-carto"); }
     setMapAttribution();
   }
   function showOnlineTiles() {
     if (!map) return;
     if (!osmLayer) {
-      osmLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap",
+      /* v2.0.10: Carto Dark Matter without labels — free, no local-script street names (Thai/Chinese/Arabic, etc.). Place names come from the game in MS/EN Latin. */
+      osmLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png", {
+        attribution: "&copy; OpenStreetMap, &copy; CARTO",
+        subdomains: "abcd",
         maxZoom: 19,
         maxNativeZoom: 19,
         updateWhenZooming: false,
@@ -5456,7 +5496,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     if (!map.hasLayer(osmLayer)) osmLayer.addTo(map);
     usingOffline = false;
     var el = document.getElementById("map");
-    if (el) el.classList.remove("basemap-offline");
+    if (el) { el.classList.remove("basemap-offline"); el.classList.add("basemap-carto"); }
     setMapAttribution();
   }
   function applyBasemapPref(pref, opts) {
@@ -6164,7 +6204,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     BUDGET_KEYS: BUDGET_KEYS, TUTORIAL: TUTORIAL, NEIGHBORS: NEIGHBORS,
     muteColor: muteColor, haversine: haversine, destPoint: destPoint, pointInRings: pointInRings,
     pathLength: pathLength, posAlong: posAlong, getRoadRoute: getRoadRoute,
-    seaPath: seaPath, offshore: offshore, tx: tx, nationData: nationData, nationName: nationName, nationNameEn: nationNameEn, nationNameMs: nationNameMs, diffProfile: diffProfile, fmtDiffHint: fmtDiffHint, cityDisplayName: cityDisplayName, treatyLabel: treatyLabel, fmtLog: fmtLog, logLineHtml: logLineHtml, isEn: isEn,
+    seaPath: seaPath, offshore: offshore, tx: tx, nationData: nationData, nationName: nationName, nationNameEn: nationNameEn, nationNameMs: nationNameMs, diffProfile: diffProfile, fmtDiffHint: fmtDiffHint, cityDisplayName: cityDisplayName, placeLabel: placeLabel, isLatinText: isLatinText, toLatinText: toLatinText, treatyLabel: treatyLabel, fmtLog: fmtLog, logLineHtml: logLineHtml, isEn: isEn,
     nationColor: nationColor, playerColor: playerColor, cssVar: cssVar, uid: uid, clamp: clamp, rand: rand, pick: pick, fmt: fmt,
     getStateRef: function () { return state; }, setStateRef: function (s) { state = s; },
     getMap: function () { return map; },
@@ -8546,6 +8586,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     stateLabels.forEach(function (l) { try { map && map.removeLayer(l); } catch (e) {} });
     stateLayers = [];
     stateLabels = [];
+    clearCountryLabels();
   }
 
   function drawNationStates(nationIds, opts) {
@@ -8593,7 +8634,8 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
         stateLayers.push(poly);
         var labelZ = list.length <= 8 ? 5 : Math.max(minZ + 1, 7);
         if (zoom >= labelZ || (current && zoom >= 6)) {
-          var html = '<div class="state-lbl' + (current ? " current" : "") + '">' + ((sty && sty.label) || def.name) + "</div>";
+          var stNm = (sty && sty.label) || (C.placeLabel ? C.placeLabel({ name: def.name, ms: def.nameMs, en: def.nameEn }) : def.name);
+          var html = '<div class="state-lbl' + (current ? " current" : "") + '">' + stNm + "</div>";
           var lab = L.marker([def.lat, def.lon], {
             icon: L.divIcon({ className: "state-lbl-icon", html: html, iconSize: [70, 12], iconAnchor: [35, 6] }),
             interactive: false,
@@ -8607,18 +8649,62 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     });
   }
 
+  var countryLabels = [];
+  function clearCountryLabels() {
+    var map = C.getMap();
+    countryLabels.forEach(function (l) { try { map && map.removeLayer(l); } catch (e) {} });
+    countryLabels = [];
+  }
+  function nationLatLng(nid) {
+    var n = C.nationData && C.nationData(nid);
+    var cap = n && n.capital && C.CITY_BY_ID && C.CITY_BY_ID[n.capital];
+    if (cap) return [cap.lat, cap.lon];
+    var cities = C.CITIES || [], i;
+    for (i = 0; i < cities.length; i++) if (cities[i].nation === nid) return [cities[i].lat, cities[i].lon];
+    return null;
+  }
+  function drawCountryLabels() {
+    clearCountryLabels();
+    var map = C.getMap();
+    if (!map) return;
+    if (map.getZoom() >= 6) return;
+    var st = S(), ids = [], seen = {};
+    if (st && st.factions) {
+      Object.keys(st.factions).forEach(function (id) {
+        if (st.factions[id] && !st.factions[id].ephemeral && String(id).indexOf("-kudeta") < 0) ids.push(id);
+      });
+    }
+    if (!ids.length && window.MAPDATA && window.MAPDATA.nations) ids = Object.keys(window.MAPDATA.nations);
+    ids.forEach(function (nid) {
+      if (seen[nid]) return;
+      seen[nid] = 1;
+      var ll = nationLatLng(nid);
+      if (!ll) return;
+      var nm = C.nationName ? C.nationName(nid) : nid;
+      if (!nm) return;
+      var lab = L.marker(ll, {
+        icon: L.divIcon({ className: "country-lbl-icon", html: '<div class="country-lbl">' + nm + "</div>", iconSize: [110, 18], iconAnchor: [55, 9] }),
+        interactive: false, keyboard: false, zIndexOffset: 70
+      });
+      lab.addTo(map);
+      countryLabels.push(lab);
+    });
+  }
+
   function redrawStates() {
     var st = S();
     var map = C.getMap();
     if (!map) return;
     if (previewNationId && (!st || document.getElementById("ov-setup") && !document.getElementById("ov-setup").classList.contains("hidden"))) {
       drawNationStates([previewNationId], { preview: true });
+      drawCountryLabels();
       return;
     }
-    if (!st) { clearStateLayers(); return; }
+    if (!st) { clearStateLayers(); clearCountryLabels(); drawCountryLabels(); return; }
     drawNationStates(Object.keys(st.factions).filter(function (id) {
       return st.factions[id] && !st.factions[id].ephemeral && String(id).indexOf("-kudeta") < 0;
     }), { preview: false });
+    drawCountryLabels();
   }
 
   function previewNation(nationId) {
@@ -9558,6 +9644,14 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     if (prevRt) prevRt(dt);
     tickLocalUpgrades(dt);
   };
+  var prevLang = HOOKS.onLang;
+  HOOKS.onLang = function (lang) {
+    if (prevLang) prevLang(lang);
+    try { if (C.refreshCities) C.refreshCities(); } catch (eL1) {}
+    try { if (C.applyLod) C.applyLod(); } catch (eL2) {}
+    try { if (HOOKS.drawCrit) HOOKS.drawCrit(); } catch (eL3) {}
+    redrawStates();
+  };
   window.__BENTENG_HOOKS = HOOKS;
 
 
@@ -10349,6 +10443,11 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     }
     return (item && item.nation) || "";
   }
+  function facPlaceName(it, fallback) {
+    if (!it) return fallback || "";
+    if (C.placeLabel) return C.placeLabel({ ms: it.nMs, en: it.nEn, name: it.nRaw || it.n, fallback: fallback || it.n || "" });
+    return it.n || fallback || "";
+  }
   function addPin(arr, lat, lon, typ, group, label, data, zOff) {
     var map = C.getMap();
     if (!map || !window.BENTENG_ICONS) return;
@@ -10375,7 +10474,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       (W.infra[nid] || []).forEach(function (it) {
         var run = st().infra && st().infra[it.id];
         var cond = run && H.conditionOf ? H.conditionOf(run.hp, run.maxHp) : (run && run.hp <= 0 ? "destroyed" : "intact");
-        var label = showLbl ? it.n : "";
+        var label = showLbl ? facPlaceName(it, it.n) : "";
         if (run && run.repairLeft > 0 && C.fmtEta) label = (label ? label + " · " : "") + C.fmtEta(run.repairLeft);
         addPin(infraLayers, it.lat, it.lon, it.typ, "econ", label, { kind: "infra", item: it, run: run, cond: cond, nation: nid }, 240);
       });
@@ -10422,7 +10521,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       if (n > 220) return;
       var fs = (st().facState || {})[f.id] || { hp: 100, maxHp: 100 };
       var condF = H.conditionOf ? H.conditionOf(fs.hp, fs.maxHp || 100) : "intact";
-      var flab = showLbl ? f.n : "";
+      var flab = showLbl ? facPlaceName(f, f.n) : "";
       if (fs.repairLeft > 0 && C.fmtEta) flab = (flab ? flab + " · " : "") + C.fmtEta(fs.repairLeft);
       addPin(facLayers, f.lat, f.lon, f.typ, "fac", flab, { kind: "fac", item: f, cond: condF }, 260);
     });
@@ -10441,7 +10540,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       if (n > 180) return;
       var ps = (st().poiState || {})[p.id] || { hp: 100, maxHp: 100 };
       var condP = H.conditionOf ? H.conditionOf(ps.hp, ps.maxHp || 100) : "intact";
-      addPin(poiLayers, p.lat, p.lon, p.typ, "poi", showLbl ? p.n : "", { kind: "poi", item: p, cond: condP }, 220);
+      addPin(poiLayers, p.lat, p.lon, p.typ, "poi", showLbl ? facPlaceName(p, p.n) : "", { kind: "poi", item: p, cond: condP }, 220);
     });
   }
 
@@ -10605,10 +10704,12 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       var lon = el.lon || (el.center && el.center.lon);
       if (lat == null) return;
       var tags = el.tags || {};
-      var name = tags.name || tags["name:ms"] || tags["name:en"] || "";
-      var typ = classifyOsm(tags, name);
+      var name = (C.placeLabel
+        ? C.placeLabel({ tags: tags, ms: tags["name:ms"], en: tags["name:en"], name: tags.name, fallback: "" })
+        : (tags["name:ms"] || tags["name:en"] || tags.int_name || tags.name || ""));
+      var typ = classifyOsm(tags, name || tags["name:en"] || tags.name || "");
       if (!typ) return;
-      var rec = { id: "osm-" + el.type + el.id, typ: typ.typ, n: name || typ.label, lat: lat, lon: lon, osm: true, group: typ.group, rev: typ.rev, emp: typ.emp };
+      var rec = { id: "osm-" + el.type + el.id, typ: typ.typ, n: name || typ.label, nRaw: tags.name || "", nMs: tags["name:ms"] || "", nEn: tags["name:en"] || tags.int_name || tags["name:ascii"] || "", lat: lat, lon: lon, osm: true, group: typ.group, rev: typ.rev, emp: typ.emp };
       rec.nation = nationAt(lat, lon, rec);
       out.push(rec);
     });
@@ -18750,7 +18851,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       var showL = zoom >= 8 || typ === "bridge" || typ === "dam";
       if (zoom < 7 && typ !== "bridge" && typ !== "dam") showL = false;
       if (zoom < 6) showL = false;
-      var name = en() ? (def.nEn || def.n) : def.n;
+      var name = (C.placeLabel ? C.placeLabel({ ms: def.n, en: def.nEn || def.n }) : (en() ? (def.nEn || def.n) : def.n));
       var eta = (st.repairLeft > 0) ? (" " + fmtEta(st.repairLeft)) : "";
       var html = '<div class="crit-mark ' + bits.cls + (st.hp <= 0 ? " down" : "") + (st.hp > 0 && st.hp < 60 ? " hurt" : "") + '"' + bits.cc + '><div class="bld-ico">' + ico + "</div>" +
         (showL ? '<div class="unit-lbl">' + name + (st.hp <= 0 ? " ✕" : "") + eta + "</div>" : "") + "</div>";
@@ -18981,7 +19082,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       "menu.gfxlo": "Low graphics",
       "menu.map.offline": "Light map (no street tiles)",
       "menu.perf": "Performance mode (smoother)",
-      "menu.credits": "© OpenStreetMap contributors, Natural Earth, Leaflet",
+      "menu.credits": "© OpenStreetMap contributors, CARTO, Natural Earth, Leaflet",
       "menu.audio": "Sound",
       "menu.audio.music": "Music",
       "menu.audio.sfx": "Effects",
@@ -19126,7 +19227,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       "menu.gfxlo": "Grafik rendah",
       "menu.map.offline": "Peta ringan (tanpa jubin jalan)",
       "menu.perf": "Mod prestasi (lebih lancar)",
-      "menu.credits": "© Penyumbang OpenStreetMap, Natural Earth, Leaflet",
+      "menu.credits": "© Penyumbang OpenStreetMap, CARTO, Natural Earth, Leaflet",
       "menu.audio": "Audio",
       "menu.audio.music": "Muzik",
       "menu.audio.sfx": "Kesan",
