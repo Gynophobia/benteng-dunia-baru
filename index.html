@@ -2928,6 +2928,7 @@ html.perf .leaflet-container { will-change: auto; }
 
 /* 2.0.15: unit faces its heading (silhouettes face east by default) */
 .ux.hd-w .ux-badge svg{transform:scaleX(-1)}
+#ov-goto .goto-txt{margin:2px 0 12px;font-size:12px;line-height:1.4;color:var(--muted);text-align:center;max-height:5.6em;overflow:hidden}
 </style>
 </head>
 <body>
@@ -3093,7 +3094,7 @@ html.perf .leaflet-container { will-change: auto; }
           <p class="hint" id="menu-voice-status"></p>
         </div>
         <p class="hint" id="menu-credits" data-i18n="menu.credits">© Penyumbang OpenStreetMap, CARTO, Natural Earth, Leaflet</p>
-        <p class="hint" id="menu-version" style="text-align:center;opacity:.7">v2.0.15</p>
+        <p class="hint" id="menu-version" style="text-align:center;opacity:.7">v2.0.16</p>
       </div>
     </div>
   </div>
@@ -5329,6 +5330,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       loadOk = false;
       _loadPickedKey = picked.key;
       state = o;
+      if (!Array.isArray(state.logs)) state.logs = [];
       ensureStartDate(state);
       pullTreasury();
       ensureCities(state);
@@ -5430,10 +5432,10 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
   }
   function resolveLogLoc(body, opts) {
     try {
-      if (opts.lat != null && opts.lon != null) return [+opts.lat, +opts.lon];
+      if (opts.lat != null && opts.lon != null && isFinite(+opts.lat) && isFinite(+opts.lon)) return [+opts.lat, +opts.lon];
       if (opts.city && CITY_BY_ID[opts.city]) return [CITY_BY_ID[opts.city].lat, CITY_BY_ID[opts.city].lon];
       if (opts.unit && state.units) {
-        for (var i = 0; i < state.units.length; i++) if (state.units[i].id === opts.unit) return [state.units[i].lat, state.units[i].lon];
+        for (var i = 0; i < state.units.length; i++) if (state.units[i].id === opts.unit && typeof state.units[i].lat === "number" && typeof state.units[i].lon === "number") return [state.units[i].lat, state.units[i].lon];
       }
       if (opts.nation) { var cl = capLL(opts.nation); if (cl) return cl; }
       var nf = Object.keys((state && state.factions) || {}).length;
@@ -5460,7 +5462,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       own: isOwnLog(body, opts)
     };
     var ll = resolveLogLoc(body, opts);
-    if (ll && isFinite(ll[0]) && isFinite(ll[1])) rec.ll = [Math.round(ll[0] * 1e4) / 1e4, Math.round(ll[1] * 1e4) / 1e4];
+    if (ll && ll[0] != null && ll[1] != null && isFinite(ll[0]) && isFinite(ll[1])) rec.ll = [Math.round(ll[0] * 1e4) / 1e4, Math.round(ll[1] * 1e4) / 1e4];
     state.logs.unshift(rec);
     if (state.logs.length > 40) state.logs.pop();
     if (rec.own && rec.sev === "high") saveGameSoon();
@@ -5488,7 +5490,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
   function logLL(line) {
     try {
       if (line && typeof line === "object") {
-        if (line.ll && isFinite(line.ll[0]) && isFinite(line.ll[1])) return line.ll;
+        if (line.ll && line.ll[0] != null && line.ll[1] != null && isFinite(line.ll[0]) && isFinite(line.ll[1])) return line.ll;
         if (!line._llTry) {
           line._llTry = 1;
           var r = resolveLogLoc(logText(line), {});
@@ -5503,8 +5505,10 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     } catch (eL) {}
     return null;
   }
+  function escLog(x) { return String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
   function logLineHtml(line) {
     var m = logMeta(line);
+    m.text = escLog(m.text);
     var cls = m.own ? ("log-" + (m.sev || "low")) : "log-norm";
     var ll = logLL(line);
     if (ll) return '<div class="log-line log-go ' + cls + '" role="button" tabindex="0" data-ll="' + ll[0] + "," + ll[1] + '"><span class="log-dot" aria-hidden="true"></span><span class="log-txt">' + m.text + "</span></div>";
@@ -6098,6 +6102,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     var pad = bounds.pad ? bounds.pad(0.4) : bounds;
     var seen = {};
     var vis = state.units.filter(function (u) {
+      if (typeof u.lat !== "number" || typeof u.lon !== "number" || !isFinite(u.lat) || !isFinite(u.lon)) return false;
       if (!shouldShowUnit(u) || u.hp <= 0) return false;
       try { return pad.contains([u.lat, u.lon]); } catch (e) { return true; }
     });
@@ -6661,6 +6666,11 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       }
     });
     st.units = st.units.filter(function (u) { return u.hp > 0; });
+    var sel8 = C.getSelected && C.getSelected();
+    if (sel8 && sel8.type === "unit") {
+      var su8 = C.getUnit(sel8.id);
+      if (!su8 || !(su8.hp > 0)) { C.setSelected(null); renderPanel(); }
+    }
   }
 
   function hitCity(u, cityId) {
@@ -7915,6 +7925,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
   }
   function closeTopSubpanel() {
     var H = window.__BENTENG_HOOKS;
+    if (closeGoto()) return true;
     if (!el("ov-confirm").classList.contains("hidden")) { hide("ov-confirm"); return true; }
     if (H && H.closeLeakCard && H.closeLeakCard()) return true;
     if (!el("ov-tutorial").classList.contains("hidden")) { hide("ov-tutorial"); if (S()) S().paused = false; return true; }
@@ -8133,19 +8144,29 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     if (ov) return ov;
     ov = document.createElement("div");
     ov.id = "ov-goto"; ov.className = "overlay hidden";
-    ov.innerHTML = '<div class="card goto-card"><h3 id="goto-q"></h3><div class="row"><button class="btn" id="goto-no"></button><button class="btn primary" id="goto-yes"></button></div></div>';
+    ov.innerHTML = '<div class="card goto-card"><h3 id="goto-q"></h3><p id="goto-txt" class="goto-txt"></p><div class="row"><button class="btn" id="goto-no"></button><button class="btn primary" id="goto-yes"></button></div></div>';
     document.body.appendChild(ov);
-    ov.addEventListener("click", function (e) { if (e.target === ov) { hide("ov-goto"); _gotoLL = null; } });
-    el("goto-no").onclick = function () { hide("ov-goto"); _gotoLL = null; };
-    el("goto-yes").onclick = function () { hide("ov-goto"); var ll = _gotoLL; _gotoLL = null; if (ll) flyToLog(ll); };
+    ov.addEventListener("click", function (e) { if (e.target === ov && Date.now() - _gotoAt > 450) { hide("ov-goto"); _gotoLL = null; } });
+    el("goto-no").onclick = function () { if (Date.now() - _gotoAt < 300) return; hide("ov-goto"); _gotoLL = null; };
+    el("goto-yes").onclick = function () { if (Date.now() - _gotoAt < 300) return; hide("ov-goto"); var ll = _gotoLL; _gotoLL = null; _logEatClick = Date.now(); if (ll) flyToLog(ll); };
     return ov;
   }
-  function askGoto(ll) {
+  var _gotoAt = 0;
+  function closeGoto() {
+    var o = el("ov-goto");
+    if (!o || o.classList.contains("hidden")) return false;
+    hide("ov-goto"); _gotoLL = null; return true;
+  }
+  function askGoto(ll, txt) {
+    var o0 = el("ov-goto");
+    if (o0 && !o0.classList.contains("hidden") && Date.now() - _gotoAt < 450) return;
+    _gotoAt = Date.now();
     var en = window.__BENTENG_I18N && window.__BENTENG_I18N.lang && window.__BENTENG_I18N.lang() === "en";
     gotoDlg();
     el("goto-q").textContent = en ? "Go to location?" : "Pergi ke lokasi?";
     el("goto-no").textContent = en ? "Cancel" : "Batal";
     el("goto-yes").textContent = en ? "Go" : "Pergi";
+    el("goto-txt").textContent = String(txt || "").replace(/\s+/g, " ").trim().slice(0, 160);
     _gotoLL = ll;
     show("ov-goto");
   }
@@ -8154,7 +8175,9 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     try {
       if (tabStack && tabStack.length) tabStack.length = 0;
     } catch (e0) {}
-    document.querySelectorAll(".overlay:not(.hidden)").forEach(function (o) { if (o.id !== "ov-title" && o.id !== "ov-setup") o.classList.add("hidden"); });
+    var menuOpen = el("ov-menu") && !el("ov-menu").classList.contains("hidden");
+    document.querySelectorAll(".overlay:not(.hidden)").forEach(function (o) { if (o.id !== "ov-title" && o.id !== "ov-setup" && o.id !== "ov-menu") o.classList.add("hidden"); });
+    if (menuOpen) closeMenu();
     if (C.getTab && C.getTab() !== "peta") setTab("peta");
     var map = C.getMap && C.getMap();
     if (!map || !window.L) return;
@@ -8189,7 +8212,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     if (!t) return;
     var ll = logRowLL(t);
     if (!ll) return;
-    _logPress = { ll: ll, x: e.clientX, y: e.clientY, at: Date.now(), el: t };
+    _logPress = { ll: ll, x: e.clientX, y: e.clientY, at: Date.now(), el: t, txt: t.textContent };
     t.classList.add("log-press");
   }, true);
   window.addEventListener("pointermove", function (e) {
@@ -8202,7 +8225,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     if (!pr) return;
     if (Math.abs(e.clientX - pr.x) + Math.abs(e.clientY - pr.y) > 14 || Date.now() - pr.at > 1200) return;
     _logEatClick = Date.now();
-    askGoto(pr.ll);
+    askGoto(pr.ll, pr.txt);
   }, true);
   window.addEventListener("click", function (e) {
     if (_logEatClick && Date.now() - _logEatClick < 700) {
@@ -8215,14 +8238,14 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     var ll = logRowLL(t);
     if (!ll) return;
     e.preventDefault(); e.stopPropagation();
-    askGoto(ll);
+    askGoto(ll, t.textContent);
   }, true);
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Enter" && e.key !== " ") return;
     var t = e.target && e.target.closest && e.target.closest(".log-go");
     if (!t || (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
     var ll = logRowLL(t);
-    if (ll) { e.preventDefault(); askGoto(ll); }
+    if (ll) { e.preventDefault(); askGoto(ll, t.textContent); }
   });
   C.flyToLog = flyToLog;
 
@@ -9786,6 +9809,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     var pad;
     try { pad = C.padBounds ? C.padBounds("units", 0.4) : (map.getBounds().pad ? map.getBounds().pad(0.4) : map.getBounds()); } catch (e) { pad = null; }
     var visible = st.units.filter(function (u) {
+      if (typeof u.lat !== "number" || typeof u.lon !== "number" || !isFinite(u.lat) || !isFinite(u.lon)) return false;
       if (!C.shouldShowUnit(u) || u.hp <= 0) return false;
       if (!pad) return true;
       try { return pad.contains([u.lat, u.lon]); } catch (e2) { return true; }
