@@ -2824,6 +2824,55 @@ html.perf .leaflet-container { will-change: auto; }
 #map[data-z="4"] .city-pin[data-cc]::after,
 #map[data-z="5"] .city-pin[data-cc]::after { display: none; }
 .country-lbl { transform: translateY(-14px); }
+
+/* v2.0.11: Kembali + sticky cabinet confirm/reset */
+.btn-kembali {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 48px; padding: 8px 14px 8px 8px; margin: 0 0 10px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: #10181d; color: var(--text);
+  font-size: 16px; font-weight: 700; cursor: pointer;
+  width: auto; max-width: 100%;
+}
+.btn-kembali .kembali-ico {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; flex: 0 0 28px;
+}
+.btn-kembali .kembali-ico svg { display: block; }
+.btn-kembali .kembali-lab { line-height: 1; }
+.overlay .card-head { flex-wrap: wrap; }
+.overlay .btn-kembali-sheet {
+  flex: 1 0 100%; width: 100%; margin: 0 0 8px; justify-content: flex-start;
+  order: -1;
+}
+
+#mgmt.cab-mode {
+  display: flex !important; flex-direction: column; overflow: hidden;
+  padding-bottom: 0;
+}
+#mgmt.cab-mode .cab-stick {
+  flex: 0 0 auto;
+  background: #0a1218;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  z-index: 3;
+}
+#mgmt.cab-mode .cab-list {
+  flex: 1 1 auto; overflow: auto; padding: 10px 0 16px;
+  -webkit-overflow-scrolling: touch;
+}
+.cab-actions {
+  display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 0;
+}
+.cab-actions .btn { flex: 1 1 auto; min-height: 44px; font-weight: 700; }
+.cab-actions .btn:disabled { opacity: 0.45; }
+.cab-draft-flag { color: var(--gold); font-weight: 700; }
+.cab-advise { margin: 6px 0 2px; font-size: 11px; line-height: 1.4; }
+.cab-pro { color: #9fd6b4; }
+.cab-con { color: #e0b4b4; margin-top: 2px; }
+.cab-advise b { font-weight: 700; }
+
+.cab-draft-flag { display: block; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -2988,7 +3037,7 @@ html.perf .leaflet-container { will-change: auto; }
           <p class="hint" id="menu-voice-status"></p>
         </div>
         <p class="hint" id="menu-credits" data-i18n="menu.credits">© Penyumbang OpenStreetMap, CARTO, Natural Earth, Leaflet</p>
-        <p class="hint" id="menu-version" style="text-align:center;opacity:.7">v2.0.10</p>
+        <p class="hint" id="menu-version" style="text-align:center;opacity:.7">v2.0.11</p>
       </div>
     </div>
   </div>
@@ -7333,17 +7382,26 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
   function renderMgmt() {
     var box = el("mgmt");
     var t = C.getTab();
-    if (t === "peta") { box.classList.remove("open"); el("panel").style.display = ""; C.invalidateMap(); return; }
+    if (t === "peta") {
+      box.classList.remove("open", "cab-mode");
+      el("panel").style.display = "";
+      C.invalidateMap();
+      return;
+    }
     el("panel").style.display = "none";
     box.classList.add("open");
+    box.classList.toggle("cab-mode", t === "kabinet");
     var H = window.__BENTENG_HOOKS;
     if (t === "negeri") {
       if (H && H.renderNegeri) H.renderNegeri();
       bindMgmt();
+      ensureBackBar();
       return;
     }
     if (H && H.renderWorldTab && H.renderWorldTab(t)) {
       bindMgmt();
+      if (H.bindBatch15) H.bindBatch15();
+      ensureBackBar();
       return;
     }
     if (t === "negara") box.innerHTML = (H && H.viewNegaraPlus) ? H.viewNegaraPlus() : viewNegara();
@@ -7353,6 +7411,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     if (t === "intel") box.innerHTML = (H && H.viewIntelPlus) ? H.viewIntelPlus() : viewIntel();
     bindMgmt();
     if (H && H.bindBatch15) H.bindBatch15();
+    ensureBackBar();
   }
 
   function barHtml(v, invert) {
@@ -7649,7 +7708,95 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     renderMgmt(); renderHUD(); C.refreshCities();
   }
 
-  function setTab(t) {
+  var tabStack = [];
+  var histLock = false;
+
+  function kembaliLabel() {
+    var I = window.__BENTENG_I18N;
+    return (I && I.lang && I.lang() === "en") ? "Back" : "Kembali";
+  }
+  function kembaliBtnHtml(extra) {
+    return '<button type="button" class="btn-kembali' + (extra ? " " + extra : "") + '" data-kembali="1">' +
+      '<span class="kembali-ico" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></span>' +
+      '<span class="kembali-lab">' + kembaliLabel() + "</span></button>";
+  }
+  function pushHist(payload) {
+    if (histLock) return;
+    try { history.pushState({ benteng: 1, tab: payload && payload.tab, sheet: payload && payload.sheet }, ""); } catch (e) {}
+  }
+  function closeTopSubpanel() {
+    var H = window.__BENTENG_HOOKS;
+    if (!el("ov-confirm").classList.contains("hidden")) { hide("ov-confirm"); return true; }
+    if (!el("ov-tutorial").classList.contains("hidden")) { hide("ov-tutorial"); if (S()) S().paused = false; return true; }
+    if (!el("ov-menu").classList.contains("hidden")) { closeMenu(); return true; }
+    if (!el("ov-setup").classList.contains("hidden") && !S()) { hide("ov-setup"); show("ov-title"); return true; }
+    var sheets = ["ov-bld","ov-askar","ov-proj","ov-deal","ov-patrol","ov-tekno","ov-diplo","ov-intel","ov-pindah","ov-resources","ov-arahan"];
+    for (var i = 0; i < sheets.length; i++) {
+      var n = el(sheets[i]);
+      if (n && !n.classList.contains("hidden")) {
+        if (sheets[i] === "ov-pindah" && H && H.hidePindah) H.hidePindah();
+        else if (sheets[i] === "ov-resources" && H && H.closeResPanel) H.closeResPanel();
+        else n.classList.add("hidden");
+        return true;
+      }
+    }
+    var pal = el("build-palette");
+    if (pal && !pal.classList.contains("hidden") && pal.style.display !== "none" && pal.offsetParent) {
+      if (H && H.closeBuildPalette) { H.closeBuildPalette(); return true; }
+    }
+    return false;
+  }
+  function goTabBack() {
+    if (C.getTab() === "peta") return false;
+    var prev = tabStack.pop();
+    if (!prev || prev === C.getTab()) prev = "peta";
+    setTab(prev, { fromBack: true });
+    return true;
+  }
+  function ensureBackBar() {
+    var box = el("mgmt");
+    if (!box || !box.classList.contains("open") || C.getTab() === "peta") return;
+    if (box.querySelector("[data-kembali]")) return;
+    var hold = document.createElement("div");
+    hold.innerHTML = kembaliBtnHtml();
+    var btn = hold.firstChild;
+    var stick = box.querySelector(".cab-stick");
+    if (stick) stick.insertBefore(btn, stick.firstChild);
+    else box.insertBefore(btn, box.firstChild);
+    btn.onclick = function () { onBack(); };
+  }
+  function ensureSheetBack(ov) {
+    if (!ov) return;
+    var head = ov.querySelector(".card-head");
+    if (!head) return;
+    var exist = head.querySelector("[data-kembali]");
+    if (exist) {
+      exist.onclick = function (ev) { ev.preventDefault(); onBack(); };
+      var lab = exist.querySelector(".kembali-lab");
+      if (lab) lab.textContent = kembaliLabel();
+      return;
+    }
+    var hold = document.createElement("div");
+    hold.innerHTML = kembaliBtnHtml("btn-kembali-sheet");
+    var btn = hold.firstChild;
+    head.insertBefore(btn, head.firstChild);
+    btn.onclick = function (ev) { ev.preventDefault(); onBack(); };
+  }
+  function decorateOpenSheets() {
+    ["ov-bld","ov-askar","ov-proj","ov-deal","ov-patrol","ov-tekno","ov-diplo","ov-intel","ov-pindah","ov-resources"].forEach(function (id) {
+      var n = el(id);
+      if (n && !n.classList.contains("hidden")) ensureSheetBack(n);
+    });
+  }
+
+  function setTab(t, opt) {
+    opt = opt || {};
+    var prev = C.getTab();
+    if (!opt.fromBack && prev !== t) {
+      if (t === "peta") tabStack = [];
+      else tabStack.push(prev);
+      if (t !== "peta") pushHist({ tab: t });
+    }
     C.setTab(t);
     document.querySelectorAll("#tabs button").forEach(function (b) {
       b.classList.toggle("on", b.getAttribute("data-tab") === t);
@@ -8229,15 +8376,33 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
 
   function onBack() {
     try { if (S() && !S().over && C.saveGame) C.saveGame({ quiet: true }); } catch (e) {}
-    if (!el("ov-confirm").classList.contains("hidden")) { hide("ov-confirm"); return true; }
-    if (!el("ov-tutorial").classList.contains("hidden")) { hide("ov-tutorial"); if (S()) S().paused = false; return true; }
-    if (!el("ov-menu").classList.contains("hidden")) { closeMenu(); return true; }
-    if (!el("ov-setup").classList.contains("hidden") && !S()) { hide("ov-setup"); show("ov-title"); return true; }
-    if (C.getTab() !== "peta") { setTab("peta"); return true; }
+    var closed = closeTopSubpanel();
+    if (closed) {
+      if (!histLock && history.state && history.state.benteng) {
+        histLock = true;
+        try { history.back(); } catch (e2) { histLock = false; }
+      }
+      return true;
+    }
+    if (C.getTab() !== "peta") {
+      goTabBack();
+      if (!histLock && history.state && history.state.benteng) {
+        histLock = true;
+        try { history.back(); } catch (e3) { histLock = false; }
+      }
+      return true;
+    }
     if (C.getSelected()) { C.setSelected(null); renderPanel(); return true; }
     if (S() && !S().over) { openMenu(); return true; }
     return false;
   }
+  window.addEventListener("popstate", function () {
+    if (histLock) { histLock = false; return; }
+    histLock = true;
+    try {
+      if (!closeTopSubpanel() && C.getTab && C.getTab() !== "peta") goTabBack();
+    } finally { histLock = false; }
+  });
 
   function bindLifecycleSave() {
     function persist(ev) {
@@ -8317,6 +8482,8 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     startDemo: startDemo,
     getState: function () { return S(); },
     onBack: onBack,
+    ensureBackBar: ensureBackBar,
+    ensureSheetBack: ensureSheetBack,
     setTab: setTab, syncMapChrome: syncMapChrome,
     renderMgmt: renderMgmt, renderHUD: renderHUD,
     ready: true,
@@ -11336,51 +11503,281 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     return n * mul;
   }
   function fmtPct2(n) { return (Math.round((+n || 0) * 100) / 100).toFixed(2); }
-  function normalizeCab(s) {
-    if (!s.cabinet) return;
-    var keys = Object.keys(s.cabinet);
+  function normalizeCabMap(map) {
+    if (!map) return;
+    var keys = Object.keys(map);
     if (!keys.length) return;
     var total = 0;
-    keys.forEach(function (k) { total += +s.cabinet[k].share || 0; });
+    keys.forEach(function (k) { total += +map[k].share || 0; });
     if (total <= 0) {
       var ev = 100 / keys.length;
-      keys.forEach(function (k) { s.cabinet[k].share = ev; });
+      keys.forEach(function (k) { map[k].share = ev; });
       return;
     }
-    keys.forEach(function (k) { s.cabinet[k].share = (s.cabinet[k].share || 0) * 100 / total; });
+    keys.forEach(function (k) { map[k].share = (map[k].share || 0) * 100 / total; });
     var sum = 0;
     keys.forEach(function (k) {
-      s.cabinet[k].share = Math.round((s.cabinet[k].share || 0) * 100) / 100;
-      sum += s.cabinet[k].share;
+      map[k].share = Math.round((map[k].share || 0) * 100) / 100;
+      sum += map[k].share;
     });
     var diff = Math.round((100 - sum) * 100) / 100;
-    if (diff) s.cabinet[keys[0]].share = Math.round((s.cabinet[keys[0]].share + diff) * 100) / 100;
+    if (diff) map[keys[0]].share = Math.round((map[keys[0]].share + diff) * 100) / 100;
   }
-  function setCabShare(s, id, val) {
-    if (!s.cabinet || !s.cabinet[id]) return;
+  function normalizeCab(s) {
+    if (s && s.cabinet) normalizeCabMap(s.cabinet);
+  }
+  function setCabShareOn(map, id, val) {
+    if (!map || !map[id]) return;
     val = Math.max(0, Math.min(100, +val || 0));
-    var keys = Object.keys(s.cabinet).filter(function (k) { return k !== id; });
+    var keys = Object.keys(map).filter(function (k) { return k !== id; });
     var others = 0;
-    keys.forEach(function (k) { others += +s.cabinet[k].share || 0; });
+    keys.forEach(function (k) { others += +map[k].share || 0; });
     var remain = 100 - val;
-    if (!keys.length) { s.cabinet[id].share = 100; return; }
+    if (!keys.length) { map[id].share = 100; return; }
     if (others <= 0.0001) {
       var ev = remain / keys.length;
-      keys.forEach(function (k) { s.cabinet[k].share = ev; });
+      keys.forEach(function (k) { map[k].share = ev; });
     } else {
       var sc = remain / others;
-      keys.forEach(function (k) { s.cabinet[k].share = (s.cabinet[k].share || 0) * sc; });
+      keys.forEach(function (k) { map[k].share = (map[k].share || 0) * sc; });
     }
-    s.cabinet[id].share = val;
-    var sum = 0;
-    Object.keys(s.cabinet).forEach(function (k) {
-      s.cabinet[k].share = Math.round((s.cabinet[k].share || 0) * 100) / 100;
-      sum += s.cabinet[k].share;
+    map[id].share = Math.round(val * 100) / 100;
+    if (map[id].share < 0) map[id].share = 0;
+    if (map[id].share > 100) map[id].share = 100;
+    var others = Object.keys(map).filter(function (k) { return k !== id; });
+    if (!others.length) return;
+    var remainCents = Math.round((100 - map[id].share) * 100);
+    if (remainCents < 0) remainCents = 0;
+    var weights = others.map(function (k) { return Math.max(0, +map[k].share || 0); });
+    var wsum = 0;
+    weights.forEach(function (w) { wsum += w; });
+    var floors;
+    if (wsum <= 0) {
+      var ev = Math.floor(remainCents / others.length), rem = remainCents - ev * others.length;
+      floors = others.map(function (_, i) { return ev + (i < rem ? 1 : 0); });
+    } else {
+      var parts = weights.map(function (w) { return remainCents * w / wsum; });
+      floors = parts.map(function (x) { return Math.floor(x + 1e-9); });
+      var used = 0;
+      floors.forEach(function (n) { used += n; });
+      var order = parts.map(function (x, i) { return { i: i, frac: x - floors[i] }; });
+      order.sort(function (a, b) { return b.frac - a.frac; });
+      var left = remainCents - used;
+      for (var j = 0; j < left && j < order.length; j++) floors[order[j].i]++;
+    }
+    others.forEach(function (k, i) { map[k].share = floors[i] / 100; });
+  }
+  function setCabShare(s, id, val) {
+    if (s && s.cabinet) setCabShareOn(s.cabinet, id, val);
+  }
+  function cloneCabMap(src) {
+    var o = {};
+    Object.keys(src || {}).forEach(function (k) {
+      var m = src[k] || {};
+      o[k] = { id: m.id || k, share: +m.share || 0, who: m.who, n: m.n };
     });
-    var diff = Math.round((100 - sum) * 100) / 100;
-    if (diff) s.cabinet[id].share = Math.round((s.cabinet[id].share + diff) * 100) / 100;
-    if (s.cabinet[id].share < 0) s.cabinet[id].share = 0;
-    if (s.cabinet[id].share > 100) s.cabinet[id].share = 100;
+    return o;
+  }
+  function cabMap(s) { return (s && s.cabDraft) ? s.cabDraft : (s && s.cabinet) || {}; }
+  function ensureCabDraft(s) {
+    if (!s.cabDraft) s.cabDraft = cloneCabMap(s.cabinet);
+    return s.cabDraft;
+  }
+  function cabDraftDirty(s) {
+    if (!s || !s.cabDraft || !s.cabinet) return false;
+    var keys = Object.keys(s.cabinet);
+    for (var i = 0; i < keys.length; i++) {
+      var a = +((s.cabinet[keys[i]] || {}).share) || 0;
+      var b = +((s.cabDraft[keys[i]] || {}).share) || 0;
+      if (Math.abs(a - b) >= 0.005) return true;
+    }
+    return false;
+  }
+  function cabSum(map) {
+    var t = 0;
+    Object.keys(map || {}).forEach(function (k) { t += +map[k].share || 0; });
+    return Math.round(t * 100) / 100;
+  }
+  function confirmCabDraft(s) {
+    if (!s || !s.cabDraft) return false;
+    Object.keys(s.cabDraft).forEach(function (k) {
+      if (!s.cabinet[k]) s.cabinet[k] = s.cabDraft[k];
+      else s.cabinet[k].share = s.cabDraft[k].share;
+    });
+    s.cabDraft = null;
+    return true;
+  }
+  function resetCabDraft(s) { if (s) s.cabDraft = null; }
+  function balanceCabDraft(s) {
+    if (!s || !s.cabinet) return;
+    var keys = Object.keys(s.cabinet);
+    if (!keys.length) return;
+    var draft = cloneCabMap(s.cabinet);
+    var n = keys.length, cents = 10000, each = Math.floor(cents / n), rem = cents - each * n;
+    keys.forEach(function (k, i) { draft[k].share = (each + (i < rem ? 1 : 0)) / 100; });
+    s.cabDraft = draft;
+  }
+  function cabShort(m, id) {
+    var key = (m && m.id) || id;
+    var SHORT = {
+      pm: ["Kewangan", "Finance"], tpm_desa: ["Desa", "Rural"], tpm_tenaga: ["Tenaga", "Energy"],
+      pengangkutan: ["Pengangkutan", "Transport"], pertanian: ["Pertanian", "Agriculture"],
+      perumahan: ["Perumahan", "Housing"], luar: ["Luar negeri", "Foreign affairs"],
+      kerja_raya: ["Kerja raya", "Works"], dalam: ["Dalam negeri", "Home affairs"],
+      pertahanan: ["Pertahanan", "Defence"], sains: ["Sains", "Science"],
+      wanita: ["Kebajikan", "Welfare"], undang: ["Undang-undang", "Law"],
+      pendidikan_tinggi: ["Pendidikan tinggi", "Higher education"],
+      pelancongan: ["Pelancongan", "Tourism"], komunikasi: ["Komunikasi", "Communications"],
+      pendidikan: ["Pendidikan", "Education"], perpaduan: ["Perpaduan", "Unity"],
+      wp: ["Wilayah Persekutuan", "Federal Territories"], perdagangan: ["Perdagangan", "Trade"],
+      perdagangan_dalam: ["Sara hidup", "Cost of living"], digital: ["Digital", "Digital"],
+      kesihatan: ["Kesihatan", "Health"], kewangan2: ["Fiskal", "Fiscal"],
+      usahawan: ["Usahawan", "Entrepreneurs"], perladangan: ["Komoditi", "Commodities"],
+      sumber_asli: ["Sumber asli", "Natural resources"], sumber_manusia: ["Sumber manusia", "Human resources"],
+      ekonomi: ["Ekonomi", "Economy"], sabah_sarawak: ["Sabah dan Sarawak", "Sabah and Sarawak"],
+      agama: ["Hal ehwal agama", "Religious affairs"], belia: ["Belia", "Youth"]
+    };
+    var row = SHORT[key];
+    if (row) return tx(row[0], row[1]);
+    var n = (m && (langEn() ? null : m.n)) || (m && m.n) || key || "";
+    return String(n).split("&")[0].replace(/Timbalan PM\s*/i, "").trim() || n;
+  }
+  function squeezedNames(s, exceptId) {
+    var map = cabMap(s), rows = [];
+    Object.keys(map).forEach(function (k) {
+      if (k === exceptId) return;
+      rows.push({ id: k, share: +map[k].share || 0, n: cabShort(map[k], k) });
+    });
+    rows.sort(function (a, b) { return a.share - b.share; });
+    var pick = rows.slice(0, 2).map(function (r) { return r.n; }).filter(Boolean);
+    if (!pick.length) return tx("kementerian lain", "other ministries");
+    if (pick.length === 1) return pick[0];
+    return pick[0] + tx(" dan ", " and ") + pick[1];
+  }
+  function playerAtWarCab(s) {
+    var f = s.factions && s.factions[s.player];
+    if (!f || !f.treaties) return false;
+    var k;
+    for (k in f.treaties) if (f.treaties[k] === "perang") return true;
+    return false;
+  }
+  function cabAdvise(s, m, sh) {
+    var id = (m && m.id) || "";
+    var p = (C.player && C.player()) || (s.factions && s.factions[s.player]) || {};
+    var cap = cabBudgetCap(s), rev = yearlyRevenue(s);
+    var deficit = cap > rev + 1 || (p.treasury || 0) < 0 || (p.debt || 0) > (p.gdp || 1) * 0.55;
+    var crowded = sh >= 18;
+    var oil = (s.resources && s.resources.minyak) || 0;
+    var food = (s.resources && s.resources.makanan) || 0;
+    var robbed = squeezedNames(s, id);
+    var pack = {
+      pm: [["Hasil cukai dan perbendaharaan lebih terurus.", "Tax revenue and the treasury are managed more firmly."],
+           ["Kementerian pelaksanaan kekurang bajet.", "Delivery ministries lose budget."]],
+      tpm_desa: [["Pembangunan desa dan sokongan luar bandar meningkat.", "Rural development and countryside support improve."],
+           ["Bandar dan kementerian lain kekurang peruntukan.", "Cities and other ministries lose funding."]],
+      tpm_tenaga: [["Bekalan elektrik dan air lebih kukuh, pengeluaran tenaga naik.", "Power and water supply strengthen, and energy output rises."],
+           ["Kementerian lain kekurang bajet; risiko defisit jika hasil tidak cukup.", "Other ministries lose funds; deficit risk rises if revenue falls short."]],
+      pengangkutan: [["Kapasiti pelabuhan, lapangan terbang dan logistik meningkat.", "Port, airport and logistics capacity increases."],
+           ["Peruntukan lain mengecut, termasuk infrastruktur dan perdagangan.", "Other allocations shrink, including works and trade."]],
+      pertanian: [["Pengeluaran makanan dan stok padi lebih terjamin.", "Food output and rice stocks are better secured."],
+           ["Kementerian bukan makanan kekurang bajet.", "Non-food ministries lose budget."]],
+      perumahan: [["Perumahan, PBT dan kemudahan bandar bertambah baik.", "Housing, local councils and urban amenities improve."],
+           ["Bajet pembangunan lain terpaksa dikurangkan.", "Other development budgets have to be cut."]],
+      luar: [["Hubungan diplomatik dan rundingan lebih berkesan.", "Diplomatic ties and negotiations become more effective."],
+           ["Dalam negeri dan pertahanan mungkin kekurang sumber.", "Home affairs and defence may lose resources."]],
+      kerja_raya: [["Jalan, jambatan dan bangunan awam lebih cepat siap.", "Roads, bridges and public buildings complete faster."],
+           ["Kementerian sosial dan ekonomi kekurang bahagian.", "Social and economic ministries lose share."]],
+      dalam: [["Keselamatan, polis dan sempadan lebih kukuh.", "Security, police and borders are strengthened."],
+           ["Bajet kebajikan dan pembangunan mengecut.", "Welfare and development budgets shrink."]],
+      pertahanan: [["Kekuatan tentera, penyelenggaraan dan sedia siaga meningkat.", "Military strength, upkeep and readiness increase."],
+           ["Kesihatan, pendidikan dan ekonomi mungkin kekurang bajet.", "Health, education and the economy may lose budget."]],
+      sains: [["Penyelidikan dan inovasi dipercepat.", "Research and innovation are sped up."],
+           ["Kementerian lain, termasuk pelaksanaan, kekurang bajet.", "Other ministries, including delivery ones, lose funds."]],
+      wanita: [["Kebajikan keluarga dan sokongan sosial bertambah.", "Family welfare and social support increase."],
+           ["Kementerian ekonomi dan keselamatan kekurang bahagian.", "Economic and security ministries lose share."]],
+      undang: [["Integriti institusi dan reformasi undang-undang dikukuhkan.", "Institutional integrity and legal reform are strengthened."],
+           ["Kementerian perkhidmatan awam kekurang peruntukan.", "Public-service ministries lose funding."]],
+      pendidikan_tinggi: [["Universiti, penyelidikan dan modal insan meningkat.", "Universities, research and human capital improve."],
+           ["Sekolah dan kementerian lain mungkin kekurang bajet.", "Schools and other ministries may lose budget."]],
+      pelancongan: [["Pendapatan pelancongan dan imej negara menguat.", "Tourism income and the national image strengthen."],
+           ["Kementerian keperluan asas kekurang bajet.", "Essential ministries lose budget."]],
+      komunikasi: [["Naratif awam dan komunikasi kerajaan lebih luas.", "The public narrative and government communications widen."],
+           ["Kementerian perkhidmatan mungkin kekurang sumber.", "Service ministries may lose resources."]],
+      pendidikan: [["Sekolah, celik huruf dan modal insan jangka panjang menguat.", "Schools, literacy and long-term human capital strengthen."],
+           ["Kesihatan dan kementerian lain kekurang bahagian.", "Health and other ministries lose share."]],
+      perpaduan: [["Perpaduan dan kestabilan sosial dikukuhkan.", "Unity and social stability are strengthened."],
+           ["Kementerian pembangunan kekurang bajet.", "Development ministries lose budget."]],
+      wp: [["Pengurusan Kuala Lumpur, Putrajaya dan Labuan lebih teratur.", "Administration of Kuala Lumpur, Putrajaya and Labuan improves."],
+           ["Negeri dan kementerian lain kekurang peruntukan.", "The states and other ministries lose funding."]],
+      perdagangan: [["Eksport, pelaburan dan industri meriah.", "Exports, investment and industry pick up."],
+           ["Kementerian sosial dan dalam negeri kekurang bajet.", "Social and home ministries lose budget."]],
+      perdagangan_dalam: [["Tekanan harga dan kos sara hidup dapat dikawal lebih baik.", "Price pressure and the cost of living can be managed better."],
+           ["Kementerian lain kekurang bahagian.", "Other ministries lose share."]],
+      digital: [["Ekonomi digital dan infrastruktur ICT berkembang.", "The digital economy and ICT infrastructure grow."],
+           ["Kementerian tradisional kekurang bajet.", "Traditional ministries lose budget."]],
+      kesihatan: [["Hospital, kesihatan awam dan pulihan sinaran lebih kukuh.", "Hospitals, public health and radiation recovery are strengthened."],
+           ["Pendidikan dan kementerian lain kekurang bajet.", "Education and other ministries lose budget."]],
+      kewangan2: [["Pengurusan fiskal dan pasaran kewangan lebih teratur.", "Fiscal management and financial markets are steadied."],
+           ["Kementerian pelaksanaan kekurang peruntukan.", "Delivery ministries lose funding."]],
+      usahawan: [["PKS, koperasi dan peluang kerja bertambah.", "SMEs, cooperatives and job chances increase."],
+           ["Kementerian lain kekurang bajet.", "Other ministries lose budget."]],
+      perladangan: [["Hasil sawit, getah dan komoditi eksport meningkat.", "Palm oil, rubber and export commodities rise."],
+           ["Kementerian bukan komoditi kekurang bahagian.", "Non-commodity ministries lose share."]],
+      sumber_asli: [["Sumber asli, alam sekitar dan kelestarian dijaga lebih baik.", "Natural resources, the environment and sustainability are better cared for."],
+           ["Kementerian lain kekurang bajet.", "Other ministries lose budget."]],
+      sumber_manusia: [["Pekerjaan, kemahiran dan perhubungan industri menguat.", "Employment, skills and industrial relations strengthen."],
+           ["Kementerian lain kekurang peruntukan.", "Other ministries lose funding."]],
+      ekonomi: [["Pertumbuhan KDNK dan perancangan ekonomi diperkukuh.", "GDP growth and economic planning are strengthened."],
+           ["Kementerian sosial kekurang bajet.", "Social ministries lose budget."]],
+      sabah_sarawak: [["Pembangunan Sabah dan Sarawak dipercepat.", "Development in Sabah and Sarawak is sped up."],
+           ["Semenanjung dan kementerian lain kekurang bahagian.", "The peninsula and other ministries lose share."]],
+      agama: [["Hal ehwal agama dan kohesi masyarakat dikukuhkan.", "Religious affairs and social cohesion are strengthened."],
+           ["Kementerian pembangunan kekurang bajet.", "Development ministries lose budget."]],
+      belia: [["Penyertaan belia, sukan dan komuniti meningkat.", "Youth, sport and community participation increase."],
+           ["Kementerian lain kekurang peruntukan.", "Other ministries lose funding."]]
+    };
+    var base = pack[id] || [
+      ["Kementerian ini lebih mampu menjalankan tugasnya.", "This ministry is better able to do its work."],
+      ["Kementerian lain kekurang bajet.", "Other ministries lose budget."]
+    ];
+    var pro = base[0].slice(), con = base[1].slice();
+    if (id === "tpm_tenaga" && oil && oil < 8e6) {
+      pro = ["Stok minyak rendah — bajet tenaga menstabilkan bekalan dan pengeluaran.", "Oil stocks are low — energy funding steadies supply and output."];
+    }
+    if (id === "pertanian" && food && food < 6e6) {
+      pro = ["Stok makanan rendah — peruntukan ini menaikkan hasil dan stok padi.", "Food stocks are low — this share lifts output and rice reserves."];
+    }
+    if (id === "kesihatan" && ((p.health || 100) < 52 || (p.radiation || 0) > 8)) {
+      pro = ["Kesihatan awam lemah — bajet ini merawat hospital dan pulihan sinaran.", "Public health is weak — this funding supports hospitals and radiation recovery."];
+    }
+    if (id === "pertahanan" && playerAtWarCab(s)) {
+      pro = ["Negara sedang berperang — bajet pertahanan mengekalkan sedia siaga.", "The country is at war — defence funding keeps readiness up."];
+    }
+    if ((id === "usahawan" || id === "sumber_manusia") && (p.unemployment || 0) > 8) {
+      pro = ["Pengangguran tinggi — peruntukan ini membantu pekerjaan dan kemahiran.", "Unemployment is high — this funding supports jobs and skills."];
+    }
+    if ((id === "perdagangan_dalam" || id === "komunikasi") && (p.approval || 100) < 45) {
+      pro = ["Sokongan rakyat rendah — langkah ini meredakan tekanan sara hidup dan naratif awam.", "Public approval is low — this eases cost-of-living pressure and the public narrative."];
+    }
+    if (id === "dalam" && (s.crime || 0) > 30) {
+      pro = ["Jenayah tinggi — bajet dalam negeri mengukuhkan polis dan sempadan.", "Crime is high — home-affairs funding strengthens police and borders."];
+    }
+    if (id === "pendidikan" && (p.education || 100) < 45) {
+      pro = ["Tahap pendidikan masih rendah — bajet sekolah membina modal insan.", "Education is still low — school funding builds human capital."];
+    }
+    if (crowded) {
+      con = ["Bahagian sudah besar; menaik lagi merugikan " + robbed + ".", "The share is already large; raising it further starves " + robbed + "."];
+    } else if (deficit) {
+      con = ["Hasil tidak menampung — menaik ini menambah tekanan defisit dan hutang.", "Revenue cannot cover this — raising it adds deficit and debt pressure."];
+    } else {
+      con = ["Menaik bahagian ini memotong " + robbed + ".", "Raising this share cuts " + robbed + "."];
+    }
+    return { pro: tx(pro[0], pro[1]), con: tx(con[0], con[1]) };
+  }
+  function cabAdviseHtml(s, m, sh) {
+    var a = cabAdvise(s, m, sh);
+    return '<div class="cab-advise"><div class="cab-pro"><b>' + tx("Kebaikan:", "Pros:") + "</b> " + a.pro +
+      '</div><div class="cab-con"><b>' + tx("Keburukan:", "Cons:") + "</b> " + a.con + "</div></div>";
   }
   function moneyCab(n, nid) {
     var cur = "RM";
@@ -11508,13 +11905,18 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
         if (!s.cabinet[m.id].who) s.cabinet[m.id].who = m.who;
       }
     });
-    normalizeCab(s);
-    var sum = 0;
-    Object.keys(s.cabinet).forEach(function (k) { sum += s.cabinet[k].share || 0; });
+    if (!s.cabDraft) {
+      var liveSum = cabSum(s.cabinet);
+      if (Math.abs(liveSum - 100) > 0.05) normalizeCab(s);
+    }
+    var map = cabMap(s);
+    var sum = cabSum(map);
     var rev = yearlyRevenue(s);
     var cap = cabBudgetCap(s);
     var over = cap > rev + 1;
-    var html = "<h3>" + tx("Kabinet", "Cabinet") + " — " + C.nationName(s.player) + "</h3>" + disclaim();
+    var dirty = cabDraftDirty(s);
+    var html = '<div class="cab-stick">';
+    html += "<h3>" + tx("Kabinet", "Cabinet") + " — " + C.nationName(s.player) + "</h3>" + disclaim();
     html += "<p><b>" + c.ht + ":</b> " + c.hos + "<br><b>" + c.gt + ":</b> " + c.hog + "</p>";
     html += '<div class="cab-cap"><label>' + tx("Batas bajet tahunan kabinet", "Yearly cabinet budget cap") + "</label>";
     html += '<input type="text" inputmode="decimal" id="cab-max" value="" autocomplete="off">';
@@ -11523,18 +11925,55 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     html += "</div>";
     if (over) html += '<div class="cab-warn">' + tx("Batas melebihi hasil — defisit dan hutang akan meningkat.", "Cap exceeds revenue — deficits and debt will rise.") + "</div>";
     html += "</div>";
-    html += '<p class="hint">' + tx("Jumlah peruntukan: ", "Total allocation: ") + "<b id='cab-sum'>" + fmtPct2(sum) + "%</b> · " + tx("Bajet tahunan: ", "Yearly budget: ") + "<b>" + moneyCab(cap, s.player) + "</b></p>";
+    html += '<p class="hint">' + tx("Jumlah peruntukan: ", "Total allocation: ") + "<b id='cab-sum'>" + fmtPct2(sum) + "%</b> · " + tx("Bajet tahunan: ", "Yearly budget: ") + "<b>" + moneyCab(cap, s.player) + "</b>";
+    html += ' <span id="cab-draft-flag" class="cab-draft-flag' + (dirty ? "" : " hidden") + '">' + tx("Draf — belum disahkan", "Draft — not yet confirmed") + "</span></p>";
+    html += '<div class="cab-actions">';
+    html += '<button type="button" class="btn" id="cab-reset"' + (dirty ? "" : " disabled") + ">" + tx("Set semula", "Reset") + "</button>";
+    html += '<button type="button" class="btn" id="cab-balance">' + tx("Agihan seimbang", "Balanced") + "</button>";
+    html += '<button type="button" class="btn primary" id="cab-confirm"' + (dirty ? "" : " disabled") + ">" + tx("Sahkan", "Confirm") + "</button>";
+    html += "</div></div>";
+    html += '<div class="cab-list">';
     c.m.forEach(function (m) {
-      var sh = (s.cabinet[m.id] && s.cabinet[m.id].share) || 0;
+      var sh = (map[m.id] && map[m.id].share) || 0;
       var amt = cap * sh / 100;
       html += '<div class="slider-row cab-row" data-cabrow="' + m.id + '"><label><span>' + cabName(m) + " — <i>" + whoNote(m) + "</i></span>";
       html += '<span class="cab-pct" data-cabpct="' + m.id + '">' + fmtPct2(sh) + "%</span></label>";
       html += '<div class="hint">' + cabFx(m) + ' · <span class="cab-amt">' + moneyCab(amt, s.player) + tx("/tahun", "/year") + "</span></div>";
       html += '<input type="range" min="0" max="100" step="0.01" data-cab="' + m.id + '" value="' + sh + '">';
       html += '<input type="text" inputmode="decimal" class="cab-edit hidden" data-cabedit="' + m.id + '" value="" autocomplete="off">';
+      html += cabAdviseHtml(s, m, sh);
       html += '<button type="button" class="btn slim" data-chat="m-' + m.id + '">' + tx("Sembang", "Chat") + "</button></div>";
     });
+    html += "</div>";
     return html;
+  }
+  function paintCabDraft(box, s) {
+    if (!box || !s) return;
+    var map = cabMap(s);
+    var cap = cabBudgetCap(s);
+    var sumEl = box.querySelector("#cab-sum");
+    if (sumEl) sumEl.textContent = fmtPct2(cabSum(map)) + "%";
+    var dirty = cabDraftDirty(s);
+    var flag = box.querySelector("#cab-draft-flag");
+    if (flag) flag.classList.toggle("hidden", !dirty);
+    var conf = box.querySelector("#cab-confirm");
+    if (conf) conf.disabled = !dirty;
+    var rst = box.querySelector("#cab-reset");
+    if (rst) rst.disabled = !dirty;
+    box.querySelectorAll("[data-cab]").forEach(function (inp) {
+      var id = inp.getAttribute("data-cab");
+      var sh = (map[id] && map[id].share) || 0;
+      if (document.activeElement !== inp) inp.value = sh;
+      var sp = box.querySelector('[data-cabpct="' + id + '"]');
+      if (sp) sp.textContent = fmtPct2(sh) + "%";
+      var amt = box.querySelector('[data-cabrow="' + id + '"] .cab-amt');
+      if (amt) amt.textContent = moneyCab(cap * sh / 100, s.player) + tx("/tahun", "/year");
+      var ad = box.querySelector('[data-cabrow="' + id + '"] .cab-advise');
+      var rowMin = null;
+      var c = BW.cab(s.player);
+      if (c && c.m) c.m.forEach(function (mm) { if (mm.id === id) rowMin = mm; });
+      if (ad && rowMin) ad.outerHTML = cabAdviseHtml(s, rowMin, sh);
+    });
   }
   function viewDagang() {
     var s = st();
@@ -11719,11 +12158,29 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       inp.oninput = function () {
         var s = st();
         var id = inp.getAttribute("data-cab");
-        if (!s.cabinet[id]) return;
-        setCabShare(s, id, +inp.value);
-        if (C.getTab && C.getTab() === "kabinet") { renderTab(); bindWorldMgmt(); }
+        if (!s.cabinet || !s.cabinet[id]) return;
+        setCabShareOn(ensureCabDraft(s), id, +inp.value);
+        paintCabDraft(box, s);
       };
     });
+    var cabReset = box.querySelector("#cab-reset");
+    if (cabReset) cabReset.onclick = function () {
+      resetCabDraft(st());
+      renderTab(); bindWorldMgmt();
+    };
+    var cabBal = box.querySelector("#cab-balance");
+    if (cabBal) cabBal.onclick = function () {
+      balanceCabDraft(st());
+      paintCabDraft(box, st());
+    };
+    var cabOk = box.querySelector("#cab-confirm");
+    if (cabOk) cabOk.onclick = function () {
+      var s = st();
+      if (!cabDraftDirty(s)) return;
+      confirmCabDraft(s);
+      C.toast(tx("Agihan kabinet disahkan.", "Cabinet allocation confirmed."), "good");
+      renderTab(); bindWorldMgmt();
+    };
     box.querySelectorAll("[data-cabpct]").forEach(function (sp) {
       sp.onclick = function () {
         var id = sp.getAttribute("data-cabpct");
@@ -11743,9 +12200,9 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
         var v = parseBudget(raw);
         if (v == null) v = parseFloat(raw);
         if (!isFinite(v)) return;
-        setCabShare(s, id, v);
+        setCabShareOn(ensureCabDraft(s), id, v);
         ed.classList.add("hidden");
-        renderTab(); bindWorldMgmt();
+        paintCabDraft(box, s);
       };
       ed.onblur = function () {
         var raw = String(ed.value || "").trim();
@@ -11753,9 +12210,9 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
         var s = st(), id = ed.getAttribute("data-cabedit");
         var v = parseBudget(raw);
         if (v == null) v = parseFloat(raw);
-        if (isFinite(v)) setCabShare(s, id, v);
+        if (isFinite(v)) setCabShareOn(ensureCabDraft(s), id, v);
         ed.classList.add("hidden");
-        renderTab(); bindWorldMgmt();
+        paintCabDraft(box, s);
       };
     });
     var capInp = box.querySelector("#cab-max");
@@ -11885,6 +12342,8 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
   function renderTab(t, arg) {
     var box = el("mgmt");
     if (!box) return;
+    if (!t && C.getTab) t = C.getTab();
+    box.classList.toggle("cab-mode", t === "kabinet");
     if (t === "kabinet") box.innerHTML = viewKabinet();
     else if (t === "dagangan") box.innerHTML = viewDagang();
     else if (t === "antarabangsa") box.innerHTML = viewAntarabangsa();
@@ -11895,6 +12354,8 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     else return false;
     bindWorldMgmt();
     if (t === "sembang") setTimeout(scrollChat, 50);
+    var B = window.__BENTENG__;
+    if (B && B.ensureBackBar) B.ensureBackBar();
     return true;
   }
 
@@ -13690,7 +14151,8 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
         var m = s.cabinet[k];
         extra += "<div class='stat-line'>" + cabLabel(m, k) + " — " + whoLabel(m) + ": <b>" + Math.round(m.loyalty || 0) + "%</b></div>";
       });
-      box.insertAdjacentHTML("beforeend", extra);
+      var host = box.querySelector(".cab-list") || box;
+      host.insertAdjacentHTML("beforeend", extra);
     }
     return ok;
   };
@@ -28636,6 +29098,9 @@ function closeXBtn(id) {
     }
     ov.classList.remove("hidden");
     ov.onclick = function (ev) { if (ev.target === ov) closeSheet(id); };
+    var B = window.__BENTENG__;
+    if (B && B.ensureSheetBack) B.ensureSheetBack(ov);
+    try { history.pushState({ benteng: 1, sheet: id }, ""); } catch (eHist) {}
     if (after) after(body || ov);
   }
   function progBar(left, total) {
