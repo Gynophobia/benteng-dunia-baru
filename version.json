@@ -1,12 +1,12 @@
 {
- "version": "2.0.14",
- "build": 9,
+ "version": "2.0.15",
+ "build": 10,
  "minApk": 18,
  "files": [
   {
    "path": "index.html",
-   "size": 4717013,
-   "sha256": "3304f3f88930549719b5f4d858ccb65ebed7c44af767635d52fe06232fec475c"
+   "size": 4801982,
+   "sha256": "3d4ab31f0998b03721ac036928d7c4fe1285f1518ac58130607d09bb86eb79fb"
   },
   {
    "path": "tech-tree-data.js",
@@ -14,6 +14,6 @@
    "sha256": "735bfdd95266e0acf30a721e1d0008c9d12b5798324aa557544263e008e595d0"
   }
  ],
- "sha256": "ebe97d284cded2d312161ccf68750481146ee78ae2afee673719d8db7204cfa1",
- "published": "2026-12-02T14:13:23Z"
+ "sha256": "d61956441e5186af786c0a91789b7d0c13e89c8d8f4f3b5e435788213b459a0a",
+ "published": "2026-12-02T14:49:42Z"
 }

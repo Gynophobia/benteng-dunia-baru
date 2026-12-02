@@ -830,17 +830,18 @@ button, input, select { font-family: inherit; }
 .unit-btn .ico { font-size: 16px; line-height: 1; }
 .unit-btn .nm { font-size: 10px; color: var(--muted); text-align: center; line-height: 1.15; }
 .unit-btn .ct { font-size: 12px; font-weight: 700; color: var(--gold); }
-#idle-log { font-size: 12px; color: var(--muted); max-height: 132px; overflow: auto; line-height: 1.45; }
+#idle-log { font-size: 12px; color: var(--muted); max-height: 176px; overflow: auto; line-height: 1.45; }
 #idle-log .log-line {
   display: flex; align-items: flex-start; gap: 7px;
   border-bottom: 1px solid rgba(255,255,255,0.04);
-  padding: 3px 0 3px 7px;
+  padding: 7px 6px 7px 7px; min-height: 40px; box-sizing: border-box; align-items: center;
   border-left: 2px solid transparent;
   color: var(--muted);
+  -webkit-tap-highlight-color: rgba(232,197,71,0.18); touch-action: manipulation; user-select: none; -webkit-user-select: none;
 }
 #idle-log .log-dot {
   width: 6px; height: 6px; border-radius: 50%;
-  margin-top: 6px; flex: 0 0 6px; background: currentColor; opacity: 0.9;
+  margin-top: 0; flex: 0 0 6px; background: currentColor; opacity: 0.9;
 }
 #idle-log .log-norm { color: var(--muted); }
 #idle-log .log-norm .log-dot { background: rgba(180,188,192,0.45); }
@@ -2907,7 +2908,7 @@ html.perf .leaflet-container { will-change: auto; }
 /* 2.0.12 ketuk berita */
 .log-line.log-go{cursor:pointer}
 .log-line.log-go .log-txt{text-decoration:underline dotted rgba(255,255,255,.35);text-underline-offset:3px}
-.log-line.log-go:active{background:rgba(255,255,255,.06)}
+.log-line.log-go:active,.log-line.log-go.log-press{background:rgba(232,197,71,.14);box-shadow:inset 3px 0 0 #e8c547}
 #ov-goto .goto-card{max-width:300px;text-align:center}
 #ov-goto .row{justify-content:center;gap:10px}
 .log-pulse{pointer-events:none}
@@ -2924,6 +2925,9 @@ html.perf .leaflet-container { will-change: auto; }
 #ov-leak .leak-bar span{display:block;height:100%}
 #ov-leak .leak-bar span.lk{background:repeating-linear-gradient(45deg,#e53935 0 6px,#b71c1c 6px 12px)}
 #ov-leak .leak-bar span.ak{background:#ff8f1f}
+
+/* 2.0.15: unit faces its heading (silhouettes face east by default) */
+.ux.hd-w .ux-badge svg{transform:scaleX(-1)}
 </style>
 </head>
 <body>
@@ -3089,7 +3093,7 @@ html.perf .leaflet-container { will-change: auto; }
           <p class="hint" id="menu-voice-status"></p>
         </div>
         <p class="hint" id="menu-credits" data-i18n="menu.credits">© Penyumbang OpenStreetMap, CARTO, Natural Earth, Leaflet</p>
-        <p class="hint" id="menu-version" style="text-align:center;opacity:.7">v2.0.14</p>
+        <p class="hint" id="menu-version" style="text-align:center;opacity:.7">v2.0.15</p>
       </div>
     </div>
   </div>
@@ -3783,7 +3787,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     var name = opts.cluster
       ? (count + (en ? (count > 1 ? " UNITS" : " UNIT") : " PASUKAN"))
       : String((C && C.unitShortLabel ? C.unitShortLabel(u) : (u.type || ""))).toUpperCase();
-    var cls = "ux tone-" + tone + " dom-" + (DOMAIN[key] || "ground") + (sel ? " sel" : "") + (show ? " lbl" : "") + (opts.cluster ? " cluster" : "");
+    var cls = "ux tone-" + tone + " dom-" + (DOMAIN[key] || "ground") + (sel ? " sel" : "") + (show ? " lbl" : "") + (opts.cluster ? " cluster" : "") + (u && u._hw && !opts.cluster ? " hd-w" : "");
     return '<div class="' + cls + '"' + ccAttr + '>' +
       (show ? '<div class="ux-name">' + escHtml(name) + "</div>" : "") +
       '<div class="ux-badge">' + silSvg(key) +
@@ -5479,10 +5483,30 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     }
     return { text: text, sev: sev, own: own };
   }
+  /* Every news row gets a place: its stored spot, else one read from the text (cached on the record),
+     else the player's capital. Strings from old saves get the text lookup too. */
+  function logLL(line) {
+    try {
+      if (line && typeof line === "object") {
+        if (line.ll && isFinite(line.ll[0]) && isFinite(line.ll[1])) return line.ll;
+        if (!line._llTry) {
+          line._llTry = 1;
+          var r = resolveLogLoc(logText(line), {});
+          if (r && isFinite(r[0]) && isFinite(r[1])) { line.ll = [Math.round(r[0] * 1e4) / 1e4, Math.round(r[1] * 1e4) / 1e4]; return line.ll; }
+        }
+      } else if (line != null) {
+        var r2 = resolveLogLoc(String(line), {});
+        if (r2 && isFinite(r2[0]) && isFinite(r2[1])) return r2;
+      }
+      var cp = state && capLL(state.player);
+      if (cp && isFinite(cp[0]) && isFinite(cp[1])) return cp;
+    } catch (eL) {}
+    return null;
+  }
   function logLineHtml(line) {
     var m = logMeta(line);
     var cls = m.own ? ("log-" + (m.sev || "low")) : "log-norm";
-    var ll = line && typeof line === "object" && line.ll;
+    var ll = logLL(line);
     if (ll) return '<div class="log-line log-go ' + cls + '" role="button" tabindex="0" data-ll="' + ll[0] + "," + ll[1] + '"><span class="log-dot" aria-hidden="true"></span><span class="log-txt">' + m.text + "</span></div>";
     return '<div class="log-line ' + cls + '"><span class="log-dot" aria-hidden="true"></span><span class="log-txt">' + m.text + "</span></div>";
   }
@@ -6113,7 +6137,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       var selObj = selected;
       var isSel = !g.cluster && selObj && ((selObj.type === "unit" && selObj.id === id) || (selObj.type === "units" && selObj.ids && selObj.ids.indexOf(id) >= 0));
       var count = g.cluster ? (g.units || []).length || u.count : u.count;
-      var sig = (showLbl ? "L" : "l") + (g.cluster ? "C" : "u") + (count || 1) + (u.lvl || 1) + (u.type || "") + (u.owner || "") + (isSel ? "S" : "");
+      var sig = (showLbl ? "L" : "l") + (g.cluster ? "C" : "u") + (count || 1) + (u.lvl || 1) + (u.type || "") + (u.owner || "") + (isSel ? "S" : "") + (u._hw ? "W" : "");
       if (!unitMarkers[id]) {
         var ico = unitIcon(u, { label: showLbl, cluster: g.cluster, count: count });
         var m = L.marker([u.lat, u.lon], { icon: ico, zIndexOffset: 400, riseOnHover: true });
@@ -6139,7 +6163,8 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
         var col = u.owner === state.player ? playerColor() : nationColor(u.owner);
         if (!trailLines[id]) {
           trailLines[id] = L.polyline(u.path, { color: col, weight: 2, opacity: 0.55, dashArray: UNIT_TYPES[u.type] && UNIT_TYPES[u.type].road ? "1 0" : "4 6" }).addTo(map);
-        }
+          trailLines[id]._p = u.path;
+        } else if (trailLines[id]._p !== u.path) { trailLines[id].setLatLngs(u.path); trailLines[id]._p = u.path; }
       } else if (trailLines[id]) {
         map.removeLayer(trailLines[id]);
         delete trailLines[id];
@@ -6204,7 +6229,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       return;
     }
     if (mode) { mode = null; toast("Arahan dibatalkan"); if (window.__BENTENG__ && window.__BENTENG__.renderPanel) window.__BENTENG__.renderPanel(); return; }
-    if (tab === "peta") { selected = null; if (window.__BENTENG__ && window.__BENTENG__.renderPanel) window.__BENTENG__.renderPanel(); }
+    if (tab === "peta") { selected = null; try { if (window.__BENTENG_HOOKS && window.__BENTENG_HOOKS.renderSquadBar) window.__BENTENG_HOOKS.renderSquadBar(); } catch (eSq) {} if (window.__BENTENG__ && window.__BENTENG__.renderPanel) window.__BENTENG__.renderPanel(); }
   }
 
   function getUnit(id) {
@@ -6611,12 +6636,17 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
         spd = adj.spd;
         if (adj.path) { u.path = adj.path; u.traveled = adj.traveled || 0; }
       }
+      var LL = window.__BENTENG_LALUAN;
+      if (LL && LL.step(u, t)) return;
       if (t.road && C.roadSpeedFactor) spd *= C.roadSpeedFactor(u);
       if (HW && HW.terrainSpeed) spd *= (HW.terrainSpeed(u) || 1);
       u.traveled = (u.traveled || 0) + spd * dt;
       var pos = C.posAlong(u.path, u.traveled);
       if (!pos) return;
+      var dLon = pos.lon - u.lon;
+      if (dLon < -1e-4) u._hw = 1; else if (dLon > 1e-4) u._hw = 0;
       u.lat = pos.lat; u.lon = pos.lon;
+      if (u.lon > 180 || u.lon < -180) { u.lon = ((u.lon + 540) % 360) - 180; }
       if (pos.done) {
         if (u.mission === "attack-city" && u.targetCity) hitCity(u, u.targetCity);
         else if (u.mission === "move") {
@@ -7397,6 +7427,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     var panel = el("panel");
     var st = S();
     setTimeout(syncMapChrome, 0);
+    try { if (window.__BENTENG_HOOKS && window.__BENTENG_HOOKS.renderSquadBar) window.__BENTENG_HOOKS.renderSquadBar(); } catch (eSq) {}
     if (!st || C.getTab() !== "peta") { panel.style.display = C.getTab() === "peta" ? "" : "none"; if (C.getTab() !== "peta") return; }
     panel.style.display = "";
     var sel = C.getSelected();
@@ -7968,6 +7999,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     if (t !== "peta" && HW && HW.closeBuildPalette) HW.closeBuildPalette();
     if (t === "peta" && HW && HW.drawBuildings) HW.drawBuildings();
     if (t === "peta") { renderPanel(); C.invalidateMap(); }
+    else if (HW && HW.renderSquadBar) { try { HW.renderSquadBar(); } catch (eSq) {} }
     if (HW && HW.onSetTab) HW.onSetTab(t);
   }
 
@@ -8138,15 +8170,60 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     _pulseLayer = L.marker([ll[0], ll[1]], { icon: L.divIcon({ className: "log-pulse", html: "<span></span>", iconSize: [44, 44], iconAnchor: [22, 22] }), interactive: false, keyboard: false }).addTo(map);
     _pulseT = setTimeout(function () { if (_pulseLayer) { try { map.removeLayer(_pulseLayer); } catch (e2) {} _pulseLayer = null; } _pulseT = 0; }, 3200);
   }
-  document.addEventListener("click", function (e) {
+  /* News rows: open on pointerup using the place read at pointerdown, so a panel re-render between
+     the press and the synthetic click cannot lose the tap. The click that follows is swallowed. */
+  function logRowLL(t) {
+    var p = String((t && t.getAttribute("data-ll")) || "").split(",");
+    var ll = [parseFloat(p[0]), parseFloat(p[1])];
+    return isFinite(ll[0]) && isFinite(ll[1]) ? ll : null;
+  }
+  var _logPress = null, _logEatClick = 0;
+  function logPressEnd() {
+    if (_logPress && _logPress.el) { try { _logPress.el.classList.remove("log-press"); } catch (e) {} }
+    _logPress = null;
+  }
+  window.addEventListener("pointerdown", function (e) {
+    logPressEnd();
+    if (e.button != null && e.button > 0) return;
     var t = e.target && e.target.closest && e.target.closest(".log-go");
     if (!t) return;
-    var p = String(t.getAttribute("data-ll") || "").split(",");
-    var ll = [parseFloat(p[0]), parseFloat(p[1])];
-    if (!isFinite(ll[0]) || !isFinite(ll[1])) return;
+    var ll = logRowLL(t);
+    if (!ll) return;
+    _logPress = { ll: ll, x: e.clientX, y: e.clientY, at: Date.now(), el: t };
+    t.classList.add("log-press");
+  }, true);
+  window.addEventListener("pointermove", function (e) {
+    if (_logPress && Math.abs(e.clientX - _logPress.x) + Math.abs(e.clientY - _logPress.y) > 14) logPressEnd();
+  }, true);
+  window.addEventListener("pointercancel", logPressEnd, true);
+  window.addEventListener("pointerup", function (e) {
+    var pr = _logPress;
+    logPressEnd();
+    if (!pr) return;
+    if (Math.abs(e.clientX - pr.x) + Math.abs(e.clientY - pr.y) > 14 || Date.now() - pr.at > 1200) return;
+    _logEatClick = Date.now();
+    askGoto(pr.ll);
+  }, true);
+  window.addEventListener("click", function (e) {
+    if (_logEatClick && Date.now() - _logEatClick < 700) {
+      _logEatClick = 0;
+      e.preventDefault(); e.stopPropagation();
+      return;
+    }
+    var t = e.target && e.target.closest && e.target.closest(".log-go");
+    if (!t) return;
+    var ll = logRowLL(t);
+    if (!ll) return;
     e.preventDefault(); e.stopPropagation();
     askGoto(ll);
   }, true);
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    var t = e.target && e.target.closest && e.target.closest(".log-go");
+    if (!t || (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    var ll = logRowLL(t);
+    if (ll) { e.preventDefault(); askGoto(ll); }
+  });
   C.flyToLog = flyToLog;
 
   var confirmCb = null;
@@ -9781,7 +9858,8 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
         var col = u.owner === st.player ? (C.playerColor ? C.playerColor() : "#6fcf9f") : C.nationColor(u.owner);
         if (!trails[u.id]) {
           trails[u.id] = L.polyline(u.path, { color: col, weight: 2, opacity: 0.55, dashArray: C.UNIT_TYPES[u.type].road ? "1 0" : "4 6" }).addTo(map);
-        }
+          trails[u.id]._p = u.path;
+        } else if (trails[u.id]._p !== u.path) { trails[u.id].setLatLngs(u.path); trails[u.id]._p = u.path; }
       } else if (trails[u.id]) {
         map.removeLayer(trails[u.id]);
         delete trails[u.id];
@@ -9804,7 +9882,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     var selObj = C.getSelected && C.getSelected();
     var sel = !!(selObj && ((selObj.type === "unit" && selObj.id === u.id) || (selObj.type === "units" && selObj.ids && selObj.ids.indexOf(u.id) >= 0)));
     var hpK = u.maxHp ? Math.round(10 * (u.hp || 0) / u.maxHp) : 10;
-    var ikey = (withLabel ? "1" : "0") + ":" + u.type + ":" + (u.klass || "") + ":" + (mine ? "p" : "e") + ":" + u.owner + ":" + (u.count || 1) + ":" + (u.lvl || 1) + ":" + hpK + (sel ? ":S" : "");
+    var ikey = (withLabel ? "1" : "0") + ":" + u.type + ":" + (u.klass || "") + ":" + (mine ? "p" : "e") + ":" + u.owner + ":" + (u.count || 1) + ":" + (u.lvl || 1) + ":" + hpK + (sel ? ":S" : "") + (u._hw ? ":W" : "");
     if (markers[u.id] && clusterState.iconKey[u.id] === ikey) {
       markers[u.id].setLatLng([u.lat, u.lon]);
       return;
@@ -11191,7 +11269,10 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       var pb = portsOf(oid)[0];
       if (!pa || !pb) return;
       var col = bns > 12 ? "#3ecf8e" : "#c9a227";
-      var line = L.polyline([[pa.lat, pa.lon], [pb.lat, pb.lon]], { color: col, weight: zoom < 6 ? 1 : 2, opacity: 0.55, dashArray: "8 8" });
+      var LLr = window.__BENTENG_LALUAN, rp = null;
+      try { rp = LLr && LLr.route(pa.lat, pa.lon, pb.lat, pb.lon, "sea", function (r) { if (r) { var m2 = C.getMap(); drawTradeRoutes(m2 ? m2.getZoom() : zoom); } }); } catch (eR) { rp = null; }
+      if (rp === undefined) return;
+      var line = L.polyline(rp || [[pa.lat, pa.lon], [pb.lat, pb.lon]], { color: col, smoothFactor: 1.5, interactive: false, weight: zoom < 6 ? 1 : 2, opacity: 0.55, dashArray: "8 8" });
       line.addTo(map);
       routeLayers.push(line);
     });
@@ -11207,7 +11288,10 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
         if (!pa || !pb || !C.UNIT_TYPES.convoy) return;
         if (s.units.filter(function (u) { return u.type === "convoy" && u.owner === s.player; }).length > 4) return;
         var u = C.makeUnit("convoy", s.player, pa.lat, pa.lon, { tradeWith: oid, repr: 1 });
-        u.path = [[pa.lat, pa.lon], [pb.lat, pb.lon]];
+        var LLc = window.__BENTENG_LALUAN, cp = null;
+        try { cp = LLc && LLc.route(pa.lat, pa.lon, pb.lat, pb.lon, "sea"); } catch (eC) { cp = null; }
+        u.path = cp || [[pa.lat, pa.lon], [pb.lat, pb.lon]];
+        if (cp && LLc.mark) LLc.mark(u); /* not cached yet: the movement step asks for it and waits */
         u.mission = "move";
         u.traveled = 0;
         u.detected = true;
@@ -17779,8 +17863,13 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
   function renderSquadBar() {
     var bar = document.getElementById("squad-bar");
     if (!bar) return;
-    var units = selectedUnits();
-    if (!units.length) { bar.hidden = true; bar.innerHTML = ""; return; }
+    /* Follow the core selection: a map tap, Back, closing the panel or the unit dying/arriving clears it. */
+    var cs = C.getSelected && C.getSelected();
+    if (!cs || (cs.type !== "unit" && cs.type !== "units")) selIds = [];
+    else if (cs.type === "unit") { if (selIds.length !== 1 || selIds[0] !== cs.id) selIds = [cs.id]; }
+    else if (cs.ids) selIds = cs.ids.slice();
+    var units = (C.getTab && C.getTab() !== "peta") ? [] : selectedUnits();
+    if (!units.length) { if (!bar.hidden || bar.innerHTML) { bar.hidden = true; bar.innerHTML = ""; } return; }
     bar.hidden = false;
     bar.innerHTML = units.map(squadCardHtml).join("");
     bar.querySelectorAll("[data-sid]").forEach(function (b) {
@@ -17909,7 +17998,15 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       return true;
     }
     if (selIds.length && orderMode !== "attack" && orderMode !== "escort") {
-      return orderSelectedTo(lat, lon);
+      /* trade convoys sail on their own: a map tap only lets go of them */
+      var movers = selectedUnits().filter(function (u) { return u.type !== "convoy"; });
+      if (!movers.length) { setSelection([]); if (window.__BENTENG__ && window.__BENTENG__.renderPanel) window.__BENTENG__.renderPanel(); return true; }
+      if (movers.length !== selIds.length) selIds = movers.map(function (u) { return u.id; });
+      var done = orderSelectedTo(lat, lon);
+      /* order given: release the selection so its card does not linger on the map */
+      setSelection([]);
+      if (window.__BENTENG__ && window.__BENTENG__.renderPanel) window.__BENTENG__.renderPanel();
+      return done;
     }
     return false;
   }
@@ -28571,6 +28668,343 @@ function closeXBtn(id) {
   H.onLoadGame = function () { if (prevLoad) prevLoad.apply(this, arguments); geo.nid = null; fullRefresh(); };
   H.onDayTick = function () { if (prevDay) prevDay.apply(this, arguments); try { dayTick(); } catch (e) {} };
   window.__BENTENG_SEMPADAN = { ensure: ensure, dayTick: dayTick, refresh: fullRefresh, routes: ROUTES, openCard: openCard };
+})();
+</script>
+<script>
+/* Sea grid (Natural Earth 50m land, public domain). 0.25 deg, values 0 sea, 1 coast/strait, 2 land; runs v*2000+len in base36. */
+window.__BENTENG_SEAGRID = {res:0.25,w:1440,h:720,runs:"140,140,140,140,140,140,140,140,140,140,140,140,140,140,140,140,140,140,140,140,140,140,140,140,140,fx,1jr,335,1jq,33h,1jo,n8,f7,1jm,8,1jp,3,34h,1jn,mv,bf,1jw,5,1jl,337,1jl,1,1jm,339,1jl,2l,1jp,33t,1jl,1,1jl,34k,1jl,mr,az,1jn,1,1jl,33f,1jl,33h,1jl,33w,1jn,335,1jl,336,1jn,335,1jl,1w,1jl,35n,1jo,mi,av,1jl,33r,1jl,34j,1jl,1q,1jl,35z,me,ag,1jm,33b,1jl,4,1jl,35g,n,1jn,336,1jl,3,1jl,335,1jl,6,33e,1jm,3,1jl,33d,1jm,35j,1jm,mg,a4,1jo,335,1jm,1,1jl,33o,1jl,35b,1jl,9,1jm,33o,1jl,1,1jl,339,1jm,2,1jl,33j,1jm,2,1jl,34v,1js,338,1jr,7,1js,6,1jn,m4,9v,1jl,367,1jm,7,1jl,33x,1,1jl,33z,1jm,35d,1jl,3,33e,5,1jm,336,1jl,9,1jn,339,1jm,7z,1jl,338,1jl,de,9t,1jl,360,1jp,c,37k,1jl,3,1jl,337,1jl,8,1jl,33n,1jm,7m,1jp,f,1jl,336,1jl,336,1jl,cx,9j,339,1jn,6,1jl,335,1jm,35v,1jl,e,37j,1jl,1,1jm,344,1jl,7f,1jn,33c,1jn,335,1jl,3y,1jo,9c,9f,1jo,33e,7,33k,1jn,357,1jn,7,1jm,1,37n,1jo,342,1jm,6z,1jl,336,e,1jp,335,1jp,338,1jm,5,1jn,337,1jl,9,1jl,338,1jl,2p,1jl,339,1jm,6,1jo,33d,1jl,99,9e,33l,1jl,7,33f,1jm,33u,3,1jl,34c,1jm,6,1jm,38r,6s,1jl,339,1jl,2,1jl,33b,1jl,b,1jl,33n,2,1jl,33d,1jl,1,1jl,33e,1jl,1i,339,1jl,1c,1jl,33o,1jl,94,9b,33r,1jl,2,1jm,4,1jl,336,1jm,1,1jl,33f,1jn,33c,1jm,2,1jl,34c,1jm,6,1jm,38r,1jl,6o,1jm,33d,1jm,337,1jl,33d,1jm,8,1jn,4,1jl,338,1jm,8,33g,3,1jm,38,1jl,33n,1jm,94,9a,1jl,33w,1jl,1,338,1jl,4,1ju,4,34m,1jl,8,1jl,38r,1jm,3r,1jl,335,1jl,1,1jn,337,1jl,6,1jl,337,1jl,2,1jo,2c,1jo,33f,1jl,9,1jm,337,1jo,2,1jm,2,33g,1jl,1,1jp,335,1jl,3d,1jl,33q,1jl,96,8v,1jl,338,1jl,8,1jl,344,1jl,2,1jl,33h,1jl,1,1jl,34g,1jl,c,38d,1jm,2,1jm,338,1jn,3n,1jm,5,1jm,33j,1jl,33n,1jl,h,1jn,335,1jp,1g,1jl,335,1jm,337,1jl,335,2,1jl,336,1jo,4,1jm,337,1jl,5,1jl,2,1jl,338,1jm,336,1jl,3,1jm,335,1jl,3h,1jn,33r,1jl,2,1jn,8z,8v,1jl,339,8,1jl,346,2,33l,1jn,34a,1jl,n,384,2,1jm,33a,1jl,33,1jm,1,1jn,1,1jo,336,1jl,2,1jm,3,1jl,33b,1jl,1,1jl,343,2j,1jm,337,1jl,t,1jp,3g,1jl,33d,1jl,1,1jl,33r,8w,90,1jl,b,1jl,347,1jl,335,1jl,34g,1jl,2,1jm,r,1jl,387,2,1jn,36,1jl,33f,1jl,1,339,2,33c,1jm,335,1jl,1,1jn,33u,1jl,5i,1jm,335,1jo,1k,1jm,335,1jn,33w,8v,8a,1jq,336,1jl,u,1jl,33e,1jm,33y,1jm,342,1jl,336,1jp,y,389,1jl,3b,33n,1jm,33f,1jl,4,1jn,33n,1jl,5n,1jl,1t,1jp,33q,7,335,1jm,337,1jl,8j,89,1jl,33f,1jn,335,1jl,u,1jm,33z,1jn,1,1jl,348,1jl,n,1jm,38k,1jl,3b,1jl,335,1jm,33k,1jl,33i,1jl,336,1jl,8,1jq,7t,1jl,33o,1jl,4,33b,1jm,337,1jl,8f,7p,1jm,l,336,1jl,33h,1jn,7,1jq,b,1jl,33w,1jn,34c,1jn,i,1jo,38k,1jl,3d,336,1jn,345,1jm,j,1jm,4,1jn,335,1jo,7g,1jl,33f,1jl,1,1jm,33l,1jl,8b,7j,1jm,33d,1jl,h,1jo,33l,1jl,4,1jl,33c,1jn,8,33q,1jm,1,1jl,34i,1jl,7,1jn,38r,1jl,3i,336,1jl,1,1jl,33e,1jn,33v,1jl,h,1jm,84,1jl,33o,1jl,8a,7f,33k,h,33p,1jl,4,1jl,33h,1jl,7,1jl,33g,1jl,338,1,1jl,2,34g,1jl,a,38u,1jl,6,1jl,335,1jl,3b,1jn,335,1,1jm,33b,1jl,2,1jm,33i,1jl,3,1jl,33b,8m,1jl,33o,1jm,2,1jm,335,85,79,1jm,8,1jo,33a,1jl,p,1jm,6,1jl,33c,4,1jl,33f,1jl,b,1jp,335,1jl,1,1jm,1,1jm,5,337,1jn,336,1jm,345,1jl,a,1jl,38u,7,1jl,335,1jl,3f,1jl,3,1jn,335,1jl,33n,7,1jl,33d,1jl,8f,1jl,33a,1jr,d,1jo,336,1jl,81,78,339,1jm,33g,1jn,s,339,1jl,1,1jl,33a,6,1jl,33c,1jr,m,1jl,338,1jm,3,33y,1js,f,1jl,38q,1,1jl,336,1jn,2,1jl,4,1jm,3g,1jl,33n,b,1jl,33g,1jm,8a,1jn,8v,70,1jn,8,1jl,3,33h,f,1jl,337,1jl,a,1jq,i,1jl,33g,1jl,7,338,1jl,7,1jl,33c,1jl,1,1jl,33x,u,1jl,38n,1jm,336,1jl,4,1jm,3j,1jl,335,1jl,33i,1jl,9,1jl,33g,1jm,8o,1jm,33c,1jn,89,6r,1jm,33h,1jl,9,1jm,33a,1jn,i,1jl,338,y,1ju,9,1jl,339,1jl,7,1jl,345,1jl,m,338,1jl,7,1jm,1,1jl,33b,1jl,38b,1jl,2,1jm,3m,33j,1jl,b,1jp,1,1jl,338,1jm,79,1jm,1c,1jl,33k,5,1jm,81,6o,1jl,33j,1jl,16,337,1jl,v,1jq,j,1jl,5,1jl,345,w,1jl,38z,3m,1jm,33e,1jl,5k,1jl,2d,1jm,n,1jn,336,1jl,h,1jl,33l,1jl,1,1jo,1,1jl,82,6m,33m,1jl,3,1jm,338,g,1jo,v,1jl,e,1jl,33g,1jm,b,1jn,1,34e,1jl,r,1jl,38y,3q,1jl,33b,5g,1jl,33d,1jl,2z,1jl,j,1jl,33t,1jl,4n,1jl,3e,6i,1jl,33g,1,33c,1jl,4,1jl,3,1jl,e,1jl,339,f,1jl,337,1jl,7,1jl,335,1jl,339,1jm,1,337,1jm,3,1jn,33g,1jl,33d,1jl,337,1jl,34d,1jl,x,1jm,38e,1jl,9,1jl,335,1jl,3u,1jl,337,1jl,5c,1jl,33i,35,335,1jl,c,1jl,33r,1jp,33j,1jm,335,1jl,3y,1jm,336,3f,6d,1jl,33j,1jl,2,338,4,1jl,33b,e,1jl,33c,1jl,e,33a,1jm,1,1jl,337,1jm,33g,1jl,6,1jl,33r,1jm,335,1jo,337,1jm,335,1jl,1,1jl,33b,1,1jr,2,1jl,1,1jl,33b,1jm,11,38f,1jo,6,1jl,336,8u,1jn,7,1jm,33l,1jl,2z,1jl,1,1jq,6,1jl,34n,1,1jl,7f,6c,1jl,33h,1jl,335,1jl,3,1jm,3,1jl,33k,1jm,8,1jm,33a,1jl,4,1jo,5,1jl,33b,1jl,1,33m,i,1jl,33e,1jo,x,335,1jn,2,1jl,335,1jl,13,1jl,33c,1jp,336,1jl,3,1jl,6,1jn,37q,1jl,3,1jl,335,8q,1jl,33w,1jm,2s,1jp,33d,1jn,1,1jm,34s,1jl,336,2p,1jm,338,1jl,6,1jl,336,1jl,16,1jm,30,6d,1jm,3,1jn,1,337,1jl,2,1jl,338,1jl,3,33p,6,1jl,33l,6,1jn,33r,a,337,7,1jl,33f,1jl,k,1jr,335,1jo,6,337,1c,1jm,p,1jm,37k,1jl,8o,1jm,33u,1jn,2x,1jl,35g,1jl,2e,1jl,6,1jl,33e,1jm,1,1jl,33e,1jm,40,6j,1jl,6,1jl,339,3,1jl,33r,1jt,33i,b,33p,1jl,1,1jm,336,1,1jn,336,1jl,8,33g,1jm,335,1jq,3,1jn,33p,1jl,2c,1jm,37g,1jl,8k,1jl,33r,1jm,1z,1jl,u,1jm,35q,2f,336,1jl,3,1jl,33o,1jm,33e,1jl,4,1jl,3p,6x,1jl,34f,1jl,3,338,c,33g,1,1jl,1,335,1jl,1,1jl,33d,1jl,4,34k,2b,1jl,37h,1,1jl,337,1jl,8a,33p,1jm,24,337,p,1jl,35w,2e,1jl,336,3,1jl,33p,1jm,33d,4,1jl,33d,1jl,3h,6x,1jn,33e,1jn,338,1jm,33t,1jl,3,1jl,338,1jl,c,33f,1jl,3,1jl,33g,4,1jl,34i,1jl,2d,1jl,379,3,1jl,335,1jl,1,33a,1jl,84,33p,1jl,2u,1jl,361,1jl,2m,1jl,33q,1jl,33a,1jl,5,1jm,33l,1jl,38,75,1jl,1,1jm,2,1jm,33l,1jl,2,1jn,2,1jm,16,1jm,33e,1jl,4,1jl,34i,1jl,2f,1jl,376,1jl,337,8e,1jl,33m,2u,1jl,361,1jl,2s,33b,1jm,339,1jo,337,1jl,f,1jn,33f,1jl,39,6h,1jm,r,1jl,33h,1jl,1g,1jl,335,5,1jl,335,1jl,1,1jl,338,1jl,6,1jm,335,1jm,33a,1jn,33o,1jm,33f,1jl,2k,1jl,379,1jl,48,1jm,41,33j,1jl,335,1jl,2q,1jm,3,1jl,35x,1jo,2y,1jl,335,1jl,4i,65,1jl,33k,1jm,7,1jm,f,1jm,338,1jm,1l,1jl,10,1jo,2,1jm,2,1jl,e,1jm,2s,37a,1jl,47,1jl,335,40,33i,1jl,2t,1jl,335,5,35t,1jl,4,1jl,33a,1jl,2z,1jn,4c,65,1jl,33y,1jl,1z,1jo,335,1jl,a,1jl,33c,1jl,2,1jo,3r,1jm,36y,1jn,337,1jm,8c,33j,1jl,2m,1jq,b,1jl,35o,1jl,4,1jm,1,1jm,336,1jm,2g,1jl,336,1jl,f,338,1jl,4b,67,340,1jl,16,1jl,h,1jn,336,1jm,33c,1jl,6,1jl,33n,1jl,b,1jn,337,1jo,h,1jm,2p,372,1jl,88,1jl,33j,1jl,32,1jl,339,1jl,35i,1jl,2,1jl,33b,1jl,4,336,18,335,1jl,18,1jl,335,g,1jn,339,1jm,45,67,1jl,342,1jl,x,1jl,33d,c,1jl,33l,5,33o,1jl,8,1jm,33g,4,1jl,33e,1,33h,1jm,2c,1jl,36m,1jl,1,33i,1jl,88,1jl,33i,20,1jn,h,1jl,365,1jl,6,1jl,33h,1jn,33m,1jm,h,33c,1jm,1,1jm,1k,33f,1jl,42,66,344,1jo,335,1jl,n,1jl,335,1jl,2,1jm,33c,c,33l,6,33n,8,1jl,33f,1jm,1,1jl,33j,1jm,33j,1jm,2a,1jm,36n,1jm,33b,1jo,88,1jn,33f,1jl,1f,33a,1jl,e,1jn,1,1jm,e,1jl,361,1jl,4,1jn,347,1jm,h,33o,1jm,17,1jl,336,1jo,33d,42,64,1jl,33z,1jn,33d,n,33i,9,1jl,335,1jl,4,1jl,33e,1jm,1,1jl,335,1jl,3,33l,1jl,7,1jl,33g,1jl,2,33o,1,33k,2a,36s,1jl,8e,1jl,33h,1h,1jl,33a,1jl,9,1jl,336,1jl,g,1jm,3,1jl,35y,1jl,34k,1jm,335,1jl,9,1jl,2,1jl,33q,1jl,1i,1jn,42,63,1jl,33w,1jm,33i,2,33b,1jl,3,1jl,338,1jl,4,33g,1jl,9,339,1jl,3,33h,1jl,335,1jl,3,1jl,33j,9,1jl,33f,3,1jl,33o,1jl,1,33j,1jl,27,1jn,336,1jl,36g,1jl,33e,8a,1jl,33i,1f,1jl,33f,1jm,6,1jm,335,1jn,c,1jl,337,1jl,3,1jl,38h,1jl,19,1jl,336,1jl,4a,63,1jl,33s,1jl,1,1jl,33w,2,1jl,33b,3,33f,a,1jl,33s,1jl,3,33b,1jl,4,1jl,a,33h,1jl,2,33p,1jl,7,1jl,33c,1jl,335,1jl,25,1jl,337,1jl,36h,1jm,33d,8a,1jl,33g,1g,1jl,33j,1jl,7,1jl,336,1jl,6,1jl,336,1jm,3,1jl,4,1jl,38h,1jl,1a,1jl,33l,1jl,3u,61,1jl,33t,3,348,2,1jl,33e,1jl,c,33q,1jl,4,33b,e,33j,3,1jl,33m,1jl,1,1jl,337,1jn,33i,25,36l,1jo,339,1jl,8a,33g,1h,33k,1jl,8,337,4,1jl,33e,1jl,4,1jm,38h,12,1jl,33w,1jv,3g,60,1jl,33q,1jm,3,1jl,349,1jl,2,33f,1jl,f,1jl,33l,5,339,1jl,f,1jl,33i,1,1jm,33n,1jl,33a,1jl,33l,1jl,22,1jl,36p,1jl,1,1jl,335,87,1jl,33j,1g,33l,7,1jl,337,1jl,2,1jn,1,1jl,33h,1jl,4,1jl,388,1jm,336,1jl,12,1jn,33s,1jl,33j,1jl,3c,60,1jo,33n,5,34b,3,33f,1jl,h,1jl,33i,4,1jl,337,1jn,e,1jl,33j,1jm,34e,1jl,21,1jl,36s,1jl,86,1jl,33k,1f,1jl,33k,4,1jl,33a,1jl,2,33p,1jl,4,389,1jl,335,1jl,b,1jl,335,1jl,p,1jl,33r,1jm,1,1jl,33j,3c,1jl,337,1jn,60,1jl,33i,1jl,5,1jl,34p,1jl,i,1jl,33d,1jl,4,1jl,33d,1jl,d,33l,1jm,34a,1jl,337,1jl,1,1jl,337,1jn,1r,33c,1,36l,1jm,85,33l,1jl,1c,1jl,33k,4,33d,2,1jl,33w,1,387,1jl,a,1jl,338,7,1jm,337,1jm,1,1jl,336,1jm,337,3,348,1jo,38,1jl,33d,1jl,2a,1jl,335,1jl,3m,1jl,33a,1jm,335,1jm,a,337,1jp,34g,j,1jl,338,7,1jl,33h,c,1jl,33n,1,34m,1jl,1q,1jl,338,1jl,1,1jl,1,1jl,365,1jm,33i,1jl,85,1jm,337,1,33f,1jl,16,1jm,33n,1jl,3,1jl,33d,1jl,4,1jm,33q,1jl,1,389,a,33q,1jm,34k,1jn,31,1jl,337,33e,28,1jl,33a,1jm,335,1jl,3h,1jl,336,1jl,g,1jm,34m,1jl,v,33i,1jl,d,1jr,33f,1jl,34l,1jo,1u,336,1jm,335,1jm,362,1jl,4,33f,1jl,1g,336,3m,1jl,2,1jl,336,1jl,5,1jn,2p,1jl,336,1,1jl,33f,1jl,13,1jl,33s,3,1jl,33k,1jl,1,33k,1jl,2,1jl,38b,1jl,6,35d,1jl,b,1jo,33a,1jm,2a,1jl,339,1jo,25,1jl,335,1jn,33k,1jm,33b,3r,1jl,34p,t,1jl,33j,d,1jl,356,1jn,335,1jn,1m,1jr,2,1jl,35s,1jl,33d,1jl,4,33f,1d,1jo,3h,1jm,3,33a,1jn,335,2,339,1jl,336,1jl,2m,1jm,33j,1jl,z,1jm,33s,4,1jl,341,1jl,336,1jm,38e,1,1jl,366,1jm,3,1jl,335,1z,1jl,337,1jm,26,1jl,340,1jm,7,1jm,2d,1jm,14,1jl,33h,1jo,349,1jl,8,336,f,1jl,33k,c,1jl,35e,1jl,1i,1jl,33d,1jm,1,1jl,35o,1jl,33e,1jl,5,33e,4u,339,1jl,336,1jl,339,1,338,1,339,1jl,33b,1jm,2m,1jn,335,1jm,33b,1jl,y,1jm,1,1jl,33q,6,343,1jl,1,1jl,3bk,1jl,28,20,1jl,3,1jl,34j,1jl,26,1jl,336,1jl,1b,1jt,4,1jl,347,1jn,4,1jl,e,1jl,33m,1jl,c,1jm,33a,1jl,33y,1jl,349,1jn,1g,1jm,367,2,1jp,5,1js,4k,1jl,9,1jm,33f,1jl,33q,32,337,1jl,u,1jl,33q,4,1jl,344,1jl,3bn,28,1y,1jl,34y,1jm,3,1jn,336,1jm,1b,1jl,339,4,1jl,339,1jl,7,1jl,335,1jl,s,1jl,34w,i,33n,1jl,g,1jl,336,1jm,33y,2,1jm,344,1jl,338,1jl,1d,1jl,33b,1jm,35w,1jl,33o,4k,1jl,335,1jm,335,1jm,335,1jl,1,33b,1jl,33w,1jl,34,33a,1jl,q,1jl,33q,1jl,4,3cp,x,1jl,8,337,1jn,w,1w,1jl,35e,1jm,13,1jl,33f,1jm,33b,1jl,5,337,1jl,4,1jr,h,34x,1jl,a,1jl,335,1jl,5,33k,1jl,k,1jm,4,335,1jm,336,1jn,2,1jm,337,1jm,335,1jl,1,1jn,336,1jm,4,34a,1jl,1c,33e,1jm,2,1jl,336,1jl,366,1jn,4i,1jl,338,1jm,348,1jo,3,336,1jn,2v,1jl,33a,1,1jo,k,33r,1jl,3,3cp,1jl,v,33b,3,1jl,33q,1jm,e,1v,1jl,35o,1jn,335,1jl,h,335,1jm,3,33d,1jl,33k,1jl,3,1jl,338,1jl,3,33e,1jl,e,1jl,34p,2,1jn,335,1jl,8,1jm,339,1jl,3,336,1jl,33g,1jn,336,1jm,k,33g,1jl,5,1jl,339,1jl,2,337,3,1jl,343,1jl,335,1,1jl,1d,1jl,33f,1jl,1,1jl,335,1jl,364,1jl,4j,1jn,34s,1jl,1r,1jl,15,1jn,33i,1jm,a,335,1jl,33q,3,3ct,1jl,1,1jm,1,1jl,33i,1jl,4,1jl,338,1jl,337,1jl,2,1jl,33w,1jm,9,1u,1jl,35u,1jl,b,1jm,339,1jl,33a,1jm,34f,1jp,8,1jl,347,1jl,33m,2,1jm,9,1jl,33d,1jl,336,1jl,3,1jl,33k,1jl,3,1jl,e,33h,1jm,b,1jl,336,1jl,2,1jl,336,1jm,346,1jl,1d,1jl,33a,1jm,4,362,1jl,4g,1jm,2,1jl,34y,1jo,1j,1jl,339,1jm,14,1jl,33l,1jl,8,1jl,3,33m,1jl,4,3dm,1jl,8,1jl,341,1jl,3,1s,1jl,35z,1jm,6,33g,1jl,34q,1jl,h,33v,2,1jm,33l,4,1jm,335,1,1jl,33i,6,1jl,33i,1jl,3,1jl,337,1jl,c,1jl,33k,8,1jl,336,4,1jl,335,1jl,1,1jn,340,1jl,337,1jl,1p,1jl,35z,1jl,4g,1jl,1,336,1jl,2,1jl,335,1jl,357,1jm,1a,33c,1jl,x,1jl,6,33p,1jm,7,1jl,33l,1jl,4,33a,1jl,2,1jm,3df,1jl,5,1jl,343,1jl,337,1jm,1e,1jl,38s,1jl,4,1jl,33o,1jn,3,1jl,338,1jl,1,1jl,33e,1jn,4,337,2,33l,2,1jl,336,1jl,33h,1jl,2,33a,1jl,a,1jm,33i,1jl,7,336,1jl,8,338,1jn,33x,1u,35y,1jl,4g,33a,1jl,335,3,1jl,35b,1jl,17,33a,1jl,b,1jm,337,1jm,d,1jl,339,5,1jl,33t,1jl,5,1jm,33j,1jl,6,1jn,33a,2,1jl,3dc,1jo,346,33a,1jl,1b,1jl,38w,3,33k,1jl,3,1jl,33f,1jl,1,335,1jl,8,1jl,336,1jl,4,1jl,8,1jl,33d,1jl,7,33h,2,33c,1jl,8,33m,i,1jm,3,336,1jm,33u,1jm,1l,1jl,338,1jn,35v,1jl,4i,1jl,35q,1jl,k,1jt,c,1jm,c,1jm,33a,5,1jl,339,1jm,33c,1jl,1,33z,1jl,4,33n,1jl,2,1jl,33e,1jl,2,3eh,33c,1jm,17,1jl,38y,3,1jn,f,33d,1jl,338,1jm,335,1jl,m,1jl,33a,1jn,8,33k,1jl,33d,4,1jl,2,1jl,33h,1jn,a,1jm,8,1jn,335,1jn,335,3,1jl,33w,1jm,1f,1jl,35u,1jo,4m,1jl,1,1jl,33a,1jl,35m,1jl,j,1jl,33c,1jl,h,1jl,33g,1jn,1,1jl,356,1jl,2,1jl,33f,1jl,1,1jl,3eg,33g,1jm,15,1jl,38s,1jl,l,1jl,3,1jl,336,1jm,33f,1jp,i,33f,2,1jn,33u,1,1jl,3,336,1jl,1,33k,b,1jl,8,33c,1,335,1jp,33w,1jm,2,1jm,1a,339,1jm,359,1jl,1,1jm,336,1jm,4t,1jl,337,1jn,2,1jl,35s,1jl,335,g,1jl,33d,d,1jl,35p,5,1jl,33e,1,3ei,33k,1jl,16,1jl,38n,1jo,a,1jo,338,1jl,1,1jm,3,33p,1jm,4,1jn,337,1jl,3,337,1jn,339,1,1jl,33x,5,33o,1jl,i,33d,1,33a,1,1jl,33z,1jm,17,1jl,35h,1jl,4z,1jm,6,35z,1jl,d,33f,8,35u,6,33e,1,3ei,33n,17,1jl,399,1jm,1,34g,1jl,1,1jl,33z,4,1jl,33o,1jl,f,1jl,33d,9,1jl,342,1jl,14,35f,1jl,5a,361,b,1jl,339,1jl,9,1jl,35v,1jl,5,1jl,33h,1jl,3eg,33p,17,39c,1jl,34f,1jn,33z,1jm,33r,g,33c,b,342,1jl,335,1jl,11,1jl,35d,1jl,5b,363,a,339,1jl,a,35u,1jl,5,1jl,3ew,33o,1jm,339,1jn,z,1jl,39a,1jl,1,360,1jl,h,1jl,g,1jl,345,1jm,335,1jm,w,1jl,35c,1jl,5a,366,9,1jm,339,1jl,7,1jl,35t,1jl,6,3ex,33p,2,1jl,33d,1jl,z,1jl,335,1jm,3bz,1jl,z,34d,1jl,v,1jl,35a,1jl,59,1jl,357,1jl,1,341,1jl,4,1jl,6,365,1jl,6,1jl,3ey,33p,1jl,1,33g,1jm,o,1jl,337,1jl,4,1jl,335,1jl,3bx,1jl,y,1jl,34h,u,1jl,359,1jl,1z,1jl,38,1jl,35c,2,1jm,33u,1jl,5,1jm,6,1jl,35v,1jl,336,1jl,339,1jl,2,1jm,3f1,346,1jl,h,1jl,33c,7,1jl,3bh,1jl,4,339,1jm,336,1jl,y,1jl,33t,1jl,335,1jl,1,33p,v,358,1jl,19,1jl,337,1jl,m,337,1jl,1,1jl,335,1jl,32,35f,1jl,4,1jm,33n,1jl,5,1jl,33a,1jl,1,1jl,365,1jl,1,1jl,3f3,336,1jm,345,c,1jl,33i,1jp,3bj,1jl,2,1jl,1,1jl,336,1jl,2,1jl,y,33x,1jl,3,1jl,33k,x,1jl,34u,1jm,33b,1jl,1b,337,1jl,338,1jm,3,1jm,2,1jl,337,1jl,336,1,1jl,33d,1jl,30,1jl,335,1jl,35i,1jl,a,1jm,33a,1jm,5,1jm,3ii,335,1jl,2,1jl,341,1jl,a,1jm,3c4,1jm,335,1jl,336,2,336,1jl,11,1jl,33s,1jn,5,1jm,33g,1jl,10,34s,1jl,33b,1jl,1b,1jm,33e,3,337,1jl,33n,1jm,2y,1jl,35l,1jl,l,1jl,3im,337,2,1jl,340,9,1jl,3bu,1jn,33c,1jl,1,1jl,339,1jl,2,1jm,335,10,1jm,33t,1jl,7,1jl,33c,1jl,335,1jl,11,34r,1jm,336,1jl,335,1jl,1d,1jl,33g,1,33w,1jm,2t,335,1,348,1jl,2,1jl,5,1jl,348,k,1jl,3io,336,4,1jn,6,1jl,33j,1jl,h,1jm,3bt,1jn,338,1jl,3,339,1jl,336,1jl,q,338,1jm,1,1jn,33z,1jl,7,1jl,33b,16,1jl,34j,1jl,1p,1jn,4,1jl,342,1jl,2u,347,1jl,d,345,1jl,k,3ip,335,1jl,e,33j,1jl,k,1jl,3bz,3,33f,1jl,l,1jl,34c,8,335,1jl,338,17,1jl,34h,1jl,1v,1jm,344,2t,1jl,346,1jl,b,1jm,1,346,3,335,1jl,3,337,1jl,9,3io,h,1jl,33f,1jm,n,3bx,1jl,3,33i,1jl,h,34g,1jl,335,1jl,7,1jl,19,34f,1t,1jl,349,2q,1jl,349,d,34a,6,33c,1jl,5,1jl,3il,1jl,1,l,1jm,33a,1jm,n,1jl,33k,1jm,1,1jm,3ba,4,1jl,33l,1jl,e,33i,1jl,345,1jl,1f,34g,1z,1jl,340,1jl,2r,1jl,34a,b,1jl,34a,7,3ir,1,1jm,336,1jl,4,o,1jl,337,1jl,335,1jl,s,1jm,6,1jn,4,1jl,3b9,1jl,5,1jl,33m,1jl,e,1jl,33c,1,1jn,2,1jl,2,1jl,341,1f,1jl,34f,1jl,1z,1jl,33x,1jl,2r,1jl,34c,9,1jl,34f,1jl,4,1jl,3ip,1jl,1,1jm,6,24,3b7,1jl,6,1jl,33n,1jn,b,1jm,2,1jl,e,1jl,33z,1jn,1e,1jl,34d,1z,1jl,1,1jl,33s,1jm,2u,34c,1jl,9,34j,1jl,6,3iq,6,24,1jl,3az,1jl,2,1jl,7,1jl,33h,1jl,3,1jl,33c,1jl,9,1jm,j,1jl,340,1g,34c,1z,33t,1jl,2v,1jl,339,1jl,346,1jl,8,3kf,5,w,1jl,33b,v,1jl,3,1jl,3az,1jl,b,338,1jm,33b,1jl,5,1jm,33a,1jl,b,1jl,336,1jl,h,1jm,33g,1jm,33j,1jl,1f,34b,1jl,27,1jl,33f,1jl,2v,1jl,336,1jm,34b,1jl,7,1jl,3kh,5,w,1jl,336,1jn,33a,1jl,o,1jl,3b3,1jl,j,339,d,1jl,9,1jl,338,2,1jm,i,1jl,33i,1,1jn,33d,1jl,335,1jl,1g,349,2e,1jq,2v,1jl,34d,1jm,5,1jl,4,3kj,4,13,1jl,338,1jl,g,1jl,338,1jm,3b5,1jl,k,335,1jm,q,1jl,335,1jl,n,1jl,33j,1jl,2,1jl,33b,1jm,1i,347,5e,1jm,34c,1jl,8,1jm,3ko,2,15,1jl,i,1jl,3ba,1jm,t,33a,1jl,16,1jl,33j,1jl,4,1jl,337,1jm,1j,1jl,343,1jl,5d,34f,b,3kp,1jl,1,1n,1jl,3b8,1jl,w,33a,1jl,h,1jo,8,1jm,335,c,1jl,336,3,33f,1jl,5,1jn,1k,1jl,341,1jl,5c,338,1jl,34a,1jl,b,3j0,1jn,34r,1jl,1,1m,3b7,1jl,y,33a,9,1jl,336,1jl,4,1jl,33c,1jl,1,1jm,2,1jl,338,g,1jl,33f,5,1jl,335,1jl,1j,1jl,340,1jl,3v,1jo,1b,1jl,34f,1jl,d,1jl,3iw,4,34h,7,1jm,336,3,1l,3b7,1jm,z,1jn,a,1jl,338,4,33q,1jl,g,1jo,33a,1t,33y,1jl,3u,1jl,336,1jm,19,34i,1jl,e,3iw,3,34e,1jm,g,1j,1jl,3b7,1jm,1d,1jl,337,1jl,4,1jl,33r,1jl,l,1jl,336,3,335,1jl,1p,33y,3w,1jm,19,1jl,34i,f,3iv,1jl,3,34b,l,1j,3b7,1jl,1g,1jl,335,1jl,6,1jl,33s,1jl,o,1jl,336,1jl,1o,1jl,33w,3x,1jm,19,1jl,34h,1jl,g,3i6,1jm,a,1jl,33g,2,1jl,346,1jm,o,1k,1jl,3b3,1jl,1s,33s,1jl,p,1jl,335,1r,33u,1jl,3y,1jl,1a,34h,h,3i5,c,1jl,33c,1jl,6,1jl,344,1jl,r,1l,34r,2,1jm,39c,1s,1jl,33v,1jo,1,1jl,2b,1jl,33s,59,34i,g,1jl,3i3,1jl,d,33b,8,1jl,343,1jl,t,1n,1jl,34l,1jl,1,1jl,33f,1jl,335,1jn,1,38y,1jl,1p,1jn,342,1jl,2c,33q,1jl,4m,1jl,n,34h,1jl,f,3i3,f,1jm,337,8,1jm,342,1jl,v,r,1jm,t,1jl,34l,1jl,1,33h,1jl,5,1jn,38u,1jl,1q,1jl,3,340,1jl,5,1jm,b,1jm,1t,1jm,5,1jm,33g,1jl,4l,1jl,335,1jl,n,34j,1jl,c,1jl,3i2,h,1jm,7,1jl,343,1jl,y,r,1jm,335,1jl,m,338,1jl,1,1jl,34j,1jm,1,33j,1jl,1,1jl,1,336,1jn,38s,1v,340,1jl,4,1jl,336,b,336,1jl,23,1jl,33c,1jl,4l,1jl,336,n,1jl,34l,1jl,4,1jl,335,1jl,4,1jl,1,33l,1jo,2,1jl,3,1jl,3h5,1jl,q,1jl,33k,1jl,338,1jm,7,1jl,338,11,1e,1jl,33a,1jl,4,33c,1,347,3,1jl,33i,1jm,335,1jl,9,1jm,38m,1jl,1v,1jl,33z,1jl,4,1jl,c,1jl,337,23,1jl,33d,4l,1jl,335,1jl,o,1jl,34m,1jl,2,336,1jn,3,335,1jl,1,33f,1jl,f,1jn,3h0,r,1jl,33i,1jm,1,1jl,336,1jl,b,1jl,336,12,1g,1jl,338,1jl,5,1jl,338,1jm,1,1jl,345,1jl,2,1jl,33d,1jl,1,1jn,1,1jl,335,1jl,a,1jm,a,1jm,38a,1m,1jm,9,1jl,33y,1jl,g,1jl,339,26,1jl,337,1jl,4n,1jl,p,336,1jl,34l,g,1jn,h,1jo,3h2,q,1jl,33d,1jl,1,1jl,1,1jl,335,1jl,3,1jl,335,e,1jm,12,20,342,1jm,4,1jm,33a,1jl,z,1jn,1,1jl,384,1l,1jm,9,341,g,33b,7n,1jl,34m,1jl,n,1jn,336,1jn,5,3gl,3,1jl,33k,1jl,o,1jl,33e,1jl,1u,20,340,1jl,7,339,1jl,17,1jm,382,1v,1jl,341,1jl,e,1jl,33b,1jl,6p,1jo,t,33q,1jl,33z,1jl,k,1jl,3gq,1jl,33d,1jl,6,1jl,2,1jl,33h,1jl,j,1jl,33g,1jl,1u,20,341,1jl,7,1jo,1b,1jm,37z,1u,344,1jl,d,33e,1jl,6m,1jl,335,1jm,u,1jm,1,1jl,33l,1jl,1,1jl,33y,g,1jl,2,1jl,3gb,1jm,c,1jm,h,1jl,1,1jl,33c,1jm,336,1jo,i,33h,1jl,2,1jm,336,1p,20,1jl,338,1jl,1,1jl,339,1jl,339,1jl,33j,1p,37y,2,1jl,1p,348,1jl,7,1jm,33g,1jl,6l,337,x,33k,1jm,4,1jl,33t,1jm,g,1jl,337,1,1jl,3ga,11,1jl,336,1jl,1,1jm,q,33h,1jl,3,337,1jl,1p,1z,1jm,335,1jm,335,5,1jl,336,1,1jl,335,1jn,33i,1jl,3,1jm,1m,33a,1jl,337,1jl,37s,1l,1jl,349,6,1jl,33i,1jl,6e,1jl,335,1jo,337,1jl,x,33i,1jm,6,1jl,33r,1jl,i,1jm,338,1jl,3g8,1jl,1y,33h,3,1jl,335,1jl,1s,2b,1jm,4,1jl,33i,4,1jl,336,1jm,1m,1jl,338,1jl,337,1jl,37r,1n,1jl,349,1jm,33n,67,336,1jl,3,33c,1jl,z,1jl,33f,a,33q,1jl,j,33a,1jm,3g5,1jl,1x,1jm,33h,1z,2h,1jl,33h,1jl,2,1jl,338,1jl,1p,1jl,338,1jl,335,1jl,37s,1p,1jl,34r,1jl,64,1jl,337,3,33c,1jl,13,33a,1jl,c,1jl,33p,l,335,1jm,6,1jl,3g1,1y,33j,20,2h,33e,1jl,4,1jm,338,1jl,1q,1jl,33a,1jl,37s,1jl,1p,1jl,34s,1jl,62,1jl,335,1jl,3,33b,1jl,1p,1jl,33o,6,1jl,337,1jl,9,1jm,8,3g1,1t,1jn,33n,1jl,336,1jl,1v,2g,1jl,33c,1jl,4,33d,1s,1jl,37y,1e,1jm,a,1jl,34s,1jl,60,335,1jl,1,1jl,335,1jl,1,33j,1jl,1a,1jl,336,1jl,4,33o,5,1jl,337,a,1jl,338,6,3fz,1jl,1u,33u,1v,2e,1jl,33c,1jl,5,33c,1jm,1t,1jl,337,1jm,336,1jl,1,37o,1jl,1d,1jl,c,34s,1jl,60,335,2,337,1jl,33k,19,1jl,337,1jn,2,1jl,33m,1jn,3,337,1jl,9,1jl,33a,1jl,4,3fx,1jl,1w,33t,1w,12,1jm,19,1jl,33c,1jl,6,1jl,33a,1jl,1v,1jl,338,1jl,335,1,1jm,37o,1jm,33b,1jl,1h,1jl,34s,1jl,5z,335,1jl,2,1jl,33l,16,1jl,33b,6,1jl,33l,1jl,335,4,1jl,335,1jl,a,33c,1jl,1,1jl,3fw,1jl,1x,1jl,33s,1jl,1w,2b,1jm,33b,1jl,9,1jm,335,1jl,20,1jl,336,1jm,385,1jl,z,1jm,b,1jl,34t,5z,1jl,3,1jl,1,1jl,33i,1jl,15,337,1jl,338,1jl,7,1jl,33m,4,1jm,a,1jl,3g5,1jl,1x,1jl,33u,1jl,1w,14,1jm,13,1jl,33c,b,1jn,23,1jl,336,1jl,387,1jl,y,1jn,9,1jl,34r,1jm,62,1jm,33j,1jl,15,1jl,33c,1jn,6,1jl,33k,h,3g5,1y,1jl,33x,1v,26,1jl,33c,d,1jm,26,336,1,336,1jl,335,1jl,384,1jl,u,1jl,335,1jl,338,7,1jl,34s,1jl,63,1jl,336,1,33f,1jl,16,33g,6,1jl,33h,1jl,335,1jl,h,3g4,1jl,1y,33v,1jl,336,1jl,1u,23,1jl,2,33d,2m,1jl,1,335,1jl,337,1jl,385,t,1jm,337,1jl,8,34v,1jl,63,1jm,33e,1jm,16,33d,1jm,5,1jo,33g,1,1jl,i,3g3,1z,1jl,33u,1jm,336,1jl,1u,20,1jl,33e,1jm,c,1jl,2f,339,1jl,386,1jm,p,335,1jn,7,1jl,34y,1jl,5z,336,1jl,336,1jl,33g,14,1jl,33c,1,335,2,1jl,337,1jn,339,1jl,q,3g1,1jl,20,1jl,33t,20,1y,1jl,33c,1jl,1,1jl,2v,1jl,338,1jl,38a,1jl,w,1jl,350,5z,1jm,1,337,1jl,33g,1jl,12,1jl,33b,1jn,1,33a,1jn,338,1jl,q,3fy,1jl,23,33t,1jl,20,1w,1jl,338,1jl,335,1jm,335,1jl,1,1jl,2w,336,1jl,337,1jm,38a,1jr,n,352,1,1jl,5t,1jm,4,1jl,335,1jn,33h,14,33d,1jm,339,1,1jm,337,1jl,q,1jl,3fx,25,33t,g,1jl,335,1j,1s,1jn,339,4,1jl,335,1jl,335,1jl,335,1jl,2v,1jl,339,1jl,336,1jl,38i,1jl,f,1jl,359,1jl,5l,1jl,33d,3,1jl,33i,1jl,12,1jl,339,1jl,337,1jl,1,1jl,337,1jl,8,1jl,336,l,1jn,3fu,1jl,3,1jn,336,1jl,1x,33u,g,335,1jl,1i,1p,1jl,339,1jp,7,1jl,2,1jl,2w,1jl,338,1jl,1,1jm,38j,1jl,a,1jm,35d,1jm,335,1jl,5g,1jl,33f,1jl,1,33a,1jl,33d,12,33b,1jo,339,1jl,k,1jm,335,1jl,5,1jl,3fx,6,1jm,337,1jl,1x,33u,1jl,f,1jl,336,2,1jm,1d,1o,1jl,339,1jm,3d,1jl,1,1jl,4,335,1,38h,a,35l,1jl,5e,33h,7,1jl,33e,1jm,z,1jm,339,1jl,3,1jm,335,1jl,4,1jl,335,1jl,b,1jm,33b,4,3g4,1jl,2,1jm,1y,1jl,33t,m,1jl,335,1jl,1b,1l,1jl,2,1jl,335,1jl,5,1jm,3i,1jl,1,38h,b,35j,1jl,5a,1jn,1,1jm,33g,3,1jm,2,1jl,33g,1jl,z,1jl,33e,1jl,3,1jl,339,8,1jm,3gi,1jl,1,1jm,3,1jm,d,1jn,1f,33n,1jl,25,1h,1jl,1,1jl,335,1jm,3k,1jl,337,1jn,4,1jl,38g,c,35k,58,1jl,33k,1jl,4,335,1jl,3,1jm,33f,1jl,z,33d,1jl,1,1jl,33d,3,1jl,3gn,1,1jl,335,1jl,3,1jl,339,1jl,8,1jl,336,1f,33l,1jl,27,1f,1jl,337,1jl,3n,1jl,339,4,38i,1jl,b,1jl,35b,1jl,33b,1jl,1,1jl,55,1jl,33j,c,1jl,33g,y,1jl,3hc,1jl,337,1jl,1,33c,1jl,8,1jl,335,1f,1jl,33k,28,1b,1jm,2,337,1jl,3p,339,5,38h,1jl,b,1jl,358,1jm,33h,1jl,53,1jl,33j,1jl,b,1jl,33g,1jl,o,1jm,1,1jl,338,1jl,3hg,1jm,33f,1jl,6,336,1jl,1e,1jl,33k,28,19,1jl,339,1jm,3s,337,1jl,5,1jl,38h,7,1jm,3,35p,52,1jl,33k,5,1jl,335,1jl,1,1jm,33i,1jl,i,1jm,3i7,1jl,1,33a,1f,33k,28,18,1jl,336,3y,1jl,337,1jl,6,1jm,38d,1jl,338,1jl,7,35p,55,1jl,33h,6,33n,1jl,g,1jl,335,1,3i8,1jl,1,33a,1jl,1e,33h,1jo,1d,1jl,t,14,1jm,1,1jm,42,336,1jl,8,1jl,38d,1jm,337,1jl,6,1jl,35o,55,33i,5,33o,1jl,338,1jl,b,1jl,3ia,1jl,1,33b,1e,33f,1jl,1i,1jl,336,1jl,q,10,1jm,4a,336,9,38e,1jl,b,35o,53,1jl,33i,1jl,7,1jl,33r,b,3ib,1jl,1,33a,1jl,1e,1jl,33d,1jl,2d,m,1jl,335,5,1jm,4i,1jl,335,1jl,9,38d,b,1jl,35n,1jl,51,1jl,33j,8,33s,a,1jl,3ib,1jm,33a,1g,33d,1n,1jl,335,p,f,1jl,3,1jm,336,1jp,4m,1jl,335,a,1jl,38c,1jl,5,1jm,2,35o,1jl,50,1jl,33h,1jn,5,1jl,33t,1jl,9,1jl,3ik,1g,1jl,33c,24,1jl,9,7,336,1jo,335,1jm,4z,1jl,b,38e,1jl,3,1jm,1,35o,2,1jl,4z,1jl,33e,1jl,9,33u,1jl,9,1jl,3id,1jm,33a,1jl,1f,1jl,33b,24,1jm,3,1jl,3,335,1,7,1js,5c,38f,4,335,1jm,35l,1jp,50,1jm,338,1jm,c,1jo,33p,9,1jl,3ie,1jl,2,33a,1jl,1g,33a,2a,1jn,3,5s,1jl,38e,1jl,1,35k,1jo,339,52,1jl,1,1jl,m,1jl,335,1jl,33l,1jl,6,1jl,3ie,1jl,4,33a,1g,338,2e,1jm,2,5t,3as,1jl,6,339,5p,1jl,33q,1jl,3,1jl,3ih,5,1jl,339,1jl,1f,1jl,335,1jl,2j,5r,336,1jm,336,1jl,3am,7,1jl,338,1jm,5n,1jl,33q,2,1jl,3ik,5,33b,1a,1jm,1,1jm,2m,5q,1jl,339,1jm,3ak,1jl,7,1jl,338,1jl,1,1jl,5m,1jl,33a,1jm,337,1jm,335,1jl,a,3ik,6,33b,1c,336,1jl,2m,5s,3ap,1jl,7,1jl,338,1jl,5o,33b,k,3ik,6,33b,1jl,19,1jl,336,2o,5s,1jl,39x,1jm,f,1jm,335,1jo,b,339,1jn,5k,337,5,1jl,j,1jl,3ik,1jl,5,33c,18,1jl,335,1jl,2p,5v,33d,1,39j,a,339,1jl,k,1jl,338,1jl,338,67,1jm,3in,1jl,5,33c,1jl,3z,5w,1jl,33c,1jl,335,1jl,39f,1jl,b,1jl,339,1jl,i,33c,1jl,3,1jn,335,5s,1jl,336,5,3iq,1jl,5,33d,16,1jl,2s,5x,1jm,33c,1jo,39c,7,1jl,6,1jl,33a,1jl,e,33g,1jl,339,1jl,5n,1jl,1,1jm,339,1jm,3iq,6,33d,15,335,1jl,2s,60,1jl,33c,1jl,1,398,5,1jl,33d,6,1jl,338,1jl,c,1jl,33n,5p,335,1,3iw,1jl,6,338,1jl,3,1jm,3y,62,1jl,33b,1jm,1,394,1jl,3,1jl,33h,1jl,l,1jl,33n,5l,335,1jl,5,3iw,1jl,5,339,5,1jl,335,11,1jl,2v,64,1jl,33a,1jl,335,1jl,391,1jl,2,1jl,33k,1jl,j,1jl,33p,1jm,335,5d,1jl,33b,1jl,3iz,6,1jl,338,6,1jl,3x,65,335,1jm,337,1jm,392,1,1jl,33l,1jl,m,33r,5d,3j7,1jl,7,337,45,65,398,1jl,1,33h,1jl,337,1jl,m,1jl,33q,1,1jm,5c,1jl,3j5,1jl,8,337,45,65,1jl,397,1jl,33j,1,1jn,335,k,1jl,33q,1jl,336,1jl,5d,1jl,3j2,1jl,a,336,1jl,15,1jl,2z,66,396,1jl,33o,1jl,b,1jm,7,1jl,33g,1jl,33b,1jl,339,1jl,5g,1jl,3iy,a,1jl,337,45,66,1jl,393,1jl,33p,1jl,b,335,1jl,n,1jm,336,1jm,1,339,1jl,5j,1jl,3iu,1jl,a,1jl,338,44,67,392,1jl,33q,1jl,b,1jl,5,1jl,f,1jl,1,1jl,337,3,1jl,339,5m,37o,1jm,3e6,d,338,1jl,z,1jl,33,67,1jl,39p,1,1jl,335,1jl,b,1jl,336,f,1jm,336,1jl,4,335,1jl,337,1jl,5m,1jl,37h,1jl,3,1jl,34f,1jm,4,1jn,2,3cm,1jl,c,1jl,339,1jl,x,335,1jl,33,67,1jl,39p,1jm,335,1jn,8,1jl,337,q,1jn,5o,37d,1jl,5,34g,1jl,c,1jl,3cl,d,337,1jl,337,1jl,41,67,1jl,39q,1,1jl,33c,3,337,1jl,6i,1jl,36p,3,1jl,33j,9,1jl,34d,f,1jl,3ck,e,336,1jl,3,335,1jl,41,68,39s,1jo,336,4,33b,6h,1jl,36n,1jl,4,1jm,33f,1jl,a,1jm,34a,1jl,g,3ck,f,1jl,335,4,1jl,q,336,3a,68,39u,1jo,1,1jm,1,336,1jl,337,1jl,6h,1jl,36m,1jl,b,1jl,33a,b,34b,1jl,h,3cj,1jl,g,1jl,t,1jl,336,3b,68,3a6,1jl,6k,34p,1jl,1,1jl,34w,c,1jl,33d,9,348,1jm,j,3cj,1c,335,3d,68,39m,1jl,1,1jl,33j,6n,34m,1jm,3,34x,b,33g,1jl,337,1jo,348,f,1jm,338,1jl,3ch,e,1jm,1,1jl,336,m,1jn,335,1jl,3g,68,39j,1jm,3,33i,1jl,6o,34n,4,337,1jl,34t,d,1jm,33f,1jn,349,g,3cm,1jl,g,1jm,338,k,1jl,336,1jl,3i,67,1jl,39g,1jl,4,1jl,33h,1jl,6r,34n,5,335,1jl,335,1jl,34r,1jl,f,33b,1jl,7,347,1jl,f,3cm,1jl,j,1jl,338,h,1jl,336,1jl,3k,67,1jl,39e,1jn,2,1jl,33f,1jl,6v,34m,8,1jl,1,34p,h,1jl,338,b,1jn,343,e,1jl,335,1jl,1,3ck,1jl,l,339,1jl,e,1jl,335,1jl,3m,67,1jl,39b,1jm,5,1jl,33c,2,1jl,6w,1jl,34m,1jl,9,1jl,34n,1jl,i,1jl,335,1jl,f,1jl,343,d,3cn,1jl,l,1jl,33b,7,1jl,2,335,1jn,3o,67,399,1,1jl,9,33b,1jl,6z,1jl,346,1jl,4,33g,1jl,8,1jl,34n,14,1jl,341,e,1jl,3cj,n,33e,1jl,2,1jl,335,1jm,335,1jl,3r,67,397,1jl,c,33a,i,1jm,6h,346,1jl,7,1jl,33f,1jl,7,1jm,34l,16,340,1jl,e,3ci,o,33j,1jl,335,3,1jm,3o,67,394,1jl,g,1jl,336,1jl,6a,1jl,338,1jm,338,1jn,5,1jl,8,343,c,33h,1jl,8,1jl,34i,1jl,17,340,1jl,d,1jl,3cg,1jl,n,1jl,33j,1,1jl,2,1jm,3p,66,1jl,393,1jl,6t,1jl,34i,2,1jm,33c,1jl,d,1jl,33h,a,1jl,34g,19,1jl,33y,f,3cf,l,1jm,2,33l,1jn,3r,66,393,1jl,6t,34i,8,1jm,337,1jl,a,1jl,4,33h,1jl,9,1jl,34e,1d,1jl,33w,f,1jm,3c0,1jm,33d,1jl,m,1jl,33o,1jl,3t,65,1jl,393,6u,34h,1jl,o,335,2,1jn,33h,a,1jl,335,1jm,34a,1g,33v,g,1jl,3by,3,33a,1jl,p,33j,1jn,3x,66,393,1jl,6t,1jl,34h,m,337,1jl,1,1jl,3,33h,d,1jl,1,1jl,346,1jl,1h,1jl,33t,1jl,i,1jl,3bt,1jl,7,1jl,q,33k,41,66,393,6v,1jl,34g,1jl,k,338,1jl,5,1jl,33h,g,345,1j,33u,1jl,h,3bt,1jl,z,337,1,1jm,3,1jl,339,42,66,394,1,1jl,6s,34h,l,338,1jl,7,1jl,33g,1jl,f,1jl,344,l,1jl,5,1jm,p,1jl,33u,h,338,1jl,3bm,1jl,z,1jn,337,7,1jl,336,1jl,42,67,393,1jn,6r,34h,l,1jl,337,a,1jl,33k,b,1jl,343,i,1jl,33e,q,33v,1jl,f,336,3,1jl,3bk,14,338,1jl,4b,67,395,1jl,6r,1jl,34e,1jl,n,337,b,1jl,33i,d,1jl,343,f,33k,1jl,l,33x,1jl,e,335,1jl,4,3bj,15,336,1,1jl,4c,67,38z,1jo,1,1jl,6t,34c,r,1jl,d,1jl,33i,1jl,b,1jl,344,1jl,a,1jl,33n,1jn,g,1jl,33z,e,1jm,4,1jl,3bi,1jl,14,1jl,2,336,1jl,4a,67,38s,1jl,2,1jn,70,348,1jm,q,1jl,1,1jl,336,1jl,f,1jl,33g,1jm,8,1jl,346,1jm,341,1jl,3,1jo,3,1jl,342,l,1jl,3bg,16,336,1jm,335,4a,67,38v,1jm,71,346,1jl,s,1jl,33a,g,1jl,33i,1jl,6,1jl,33q,1jm,33c,6,1jl,35c,1jl,d,1jm,1,1jl,2,1jm,3bg,15,1jl,339,4a,66,1jl,38s,1jl,74,1jl,346,1jl,s,1jl,33a,1jl,f,1jl,1,1jl,33i,1jl,4,33n,1jl,1,335,1jl,4,339,1jl,1,1jl,3,1jl,35f,1jl,b,3ap,4,1jl,33w,1jl,15,1jl,33a,4a,66,38q,1jl,77,1jl,345,v,1jl,339,1jl,j,1jl,33b,1jl,1,338,1jl,3,33i,1jl,339,5,1jl,2,335,1js,35j,a,3ao,5,1jl,33v,1jl,16,1jl,33b,49,67,38p,78,345,e,1jm,g,1jl,339,l,1jl,33a,4,1jl,336,4,33h,2,335,1jl,335,1jm,3,1js,35l,d,3am,1jl,5,1jl,33u,1jl,18,1jl,33c,48,68,38o,77,1jl,344,a,1jl,336,1jl,1,1jn,f,1jl,339,o,337,1jl,5,336,4,1jl,33g,1jl,1,1jm,5,336,2,1jm,35o,g,3ag,1jm,6,33t,1jl,1b,33d,48,68,1jl,38m,1jl,77,344,a,1jl,338,j,1jl,339,o,338,1jl,a,1jl,33h,c,1jl,35o,1jl,g,3af,1jl,7,1jl,33b,5,1jm,33e,1jl,1d,33c,48,68,1jl,38l,1jl,4r,1jm,2e,1jl,344,c,336,k,33a,o,1jl,338,1jl,a,1jm,33g,a,1jl,336,1jl,35m,1jl,e,1jl,3ag,8,339,1jl,a,33d,1jl,1d,33c,48,69,38i,1jl,335,1jl,78,345,1jl,5,1jm,q,337,1jn,p,339,d,33f,1jn,7,1jl,336,1jl,35l,1jl,i,3a8,1jm,337,a,336,1jl,c,33e,1jl,1b,33d,48,69,38d,1jl,338,1jm,59,1jm,1y,346,1jl,4,335,s,1jm,s,1jl,336,1jm,d,1jl,33f,1jl,2,1jl,335,6,1jl,1,35k,1jl,j,1jl,3a7,d,337,1jl,c,1jl,33f,1jl,1a,33c,49,6a,38c,1jl,339,54,1jl,335,1jn,1,1jl,335,1y,1jl,345,1jl,4,1jm,1k,1jl,336,1jl,f,335,1jl,33h,6,1jo,35k,1jl,j,3a7,1jl,d,1jl,f,1jl,33g,1jl,18,33c,1jl,49,6b,1jl,38g,56,335,1jl,23,1jm,341,1jl,1r,1jm,336,1jl,e,1jl,335,1,33h,6,1jl,35n,1jl,j,3a8,s,1jl,33i,14,1jl,2,1jl,33c,4a,6c,38b,1,337,1jl,7c,1jl,341,1g,335,1jl,336,1jp,337,1jm,335,g,1jl,335,1jl,1,339,1jm,33a,1jl,4,1jo,35l,j,3ac,1jl,n,33k,12,335,1jl,2,33b,4c,6c,1jl,38a,1,1jl,335,1jl,5h,1jl,336,1jl,1s,341,1jl,1f,1jl,33f,1jl,1,1jl,i,1jn,33c,1jm,335,1jl,1,1jl,335,6,1jn,35j,j,3ad,1jl,5,1jm,e,1jn,336,1jl,33g,10,1jl,335,1,1jl,33c,4c,6d,1jl,389,1,336,5k,1jl,1t,1jl,340,1h,33f,m,1jl,1,1jl,33b,1jl,1,1jn,1,1jl,335,1jl,1,1jl,335,1jn,35l,i,3ad,1jl,4,338,1jl,2,1jl,c,1jl,3,1jl,33e,1jl,6,1jl,v,33d,1jl,4b,6e,389,1,335,7f,33y,18,1jn,b,1jl,33c,p,1jl,338,1jl,335,1jl,3,1jl,1,1jl,1,1jl,6,1jl,35o,e,1jl,3ac,3,1jl,33e,1jl,f,1jl,33e,1jl,5,1jl,n,336,1jl,3,1jl,33e,1jl,4b,6e,1jl,388,1,1jl,5m,1jl,1s,33a,1jn,33o,w,1jm,1,1jm,5,1jl,339,3,1jl,a,33a,1jl,o,33a,5,1jm,1,1jl,335,1jl,4,1jm,35p,e,3aq,1jl,f,1jl,33f,s,1jl,335,3,1jl,33g,1jl,4b,6f,1jl,388,1jl,5m,1jl,22,33m,k,1jn,339,3,1jl,33l,1jl,336,1jl,2,1jm,8,1jl,337,p,1jl,335,1jl,337,1jl,5,1jl,1,1jp,2,1jl,335,1jn,35n,1jl,8,1jo,3an,1jm,335,e,1jl,33h,s,1jl,335,1jm,33h,1jl,4c,6g,389,7p,33c,1jl,2,1jm,1,1jm,f,1jn,344,f,1jm,s,335,1jl,335,1jl,4,1jm,2,1jl,3,335,1,1jl,2,1jn,2,1jl,33a,1jl,3,1jl,33f,2,1jl,335,1jl,1,34v,1jm,3as,1jl,i,1jl,33h,s,33l,4d,6g,389,7q,338,1jl,m,1jl,348,1a,1jl,1,1jm,8,1jl,9,1jl,335,3,1jl,339,1jl,5,1jl,33b,1jl,6,3ck,1jl,l,1jl,33g,f,1jl,b,33m,4d,6h,386,1jn,7q,336,1jl,l,1jl,349,e,1jm,x,1jm,i,335,1jl,5,1jn,8,1jl,339,1jl,7,3cj,1jl,n,33g,1jl,d,1jm,a,33n,4d,6i,388,7q,1jn,i,1jm,34c,e,335,1jl,1d,1jl,1,1jm,v,3ci,p,1jl,33f,1jl,p,33n,1jl,4c,6i,1jl,386,1,1jl,7p,1jn,g,1jl,34g,1jl,1d,1jn,b,335,s,335,5,3cg,1jl,p,1jl,33g,d,1jm,3,1jl,338,1jn,33n,1jl,4c,6k,384,1,1jm,7o,339,1jl,6,1jm,5,1jl,34h,1jl,1d,33b,1jn,1,1jl,2,1jl,m,1jl,339,6,3cf,1jl,q,1jl,33g,c,1jl,33w,1jl,336,4e,6k,1jl,381,2,1jm,7p,351,1jl,1d,1jo,33b,1jl,n,1jl,33a,1jl,6,1jl,3cd,1jl,r,33g,c,33w,1,1jl,336,1jl,4e,6l,382,7r,1jl,350,1jl,1,1jl,1h,1jm,s,33a,1jl,7,3ce,r,1jm,33d,d,33u,1,335,1jm,1,1jl,4g,6l,37y,1jn,7s,351,1,1jl,2d,1jl,335,1jl,a,1jl,3ce,1jl,p,1jl,339,1jm,5,1jl,8,33f,1jl,1,33c,1jm,338,2,335,1,1jl,4i,6m,1jn,37t,7v,350,1jl,2s,1jl,3ci,n,335,1jl,335,1jl,8,1jl,335,5,1jl,33e,1jm,335,1jm,335,1jl,33b,4s,6m,1jo,1,37q,7v,1jl,34z,1jl,2t,3cj,1jl,y,1jm,5,33a,1,1jm,2,339,1jl,339,1jl,4u,6n,1jm,5,37m,1jl,7u,352,1,1jl,335,1jl,2p,3ck,10,1jm,1,1jl,336,1jm,1,1jl,335,1jm,33c,1,1jl,338,4v,6u,1jm,37g,1jl,7v,1jl,357,1jl,2o,3cl,1jl,o,1jl,a,1jl,1,1jl,33a,2,1jl,33c,3,1jl,336,4w,6p,1jl,3,1jm,2,1jl,37e,7u,1jl,35a,2o,3cm,l,1jl,337,9,1jl,33d,1jm,339,1,1jl,335,53,6t,1jl,4,37d,1jl,7t,35e,1jl,2k,3cn,1jl,l,1jm,9,1jn,33d,1,1jl,337,q,1jl,4g,6t,1jm,3,1jl,37a,1jl,6x,335,1jl,v,35h,1jn,336,1jm,s,1jm,338,1e,3co,u,1jn,1,1jl,336,1jl,33a,1,1jl,336,58,6z,379,1jl,6y,1jm,u,35q,1jl,o,33e,1jl,1a,1jl,3co,1jl,t,1jm,3,335,1jm,339,1jl,5c,6z,377,1jl,1p,1jm,65,35u,j,1jl,33g,1a,3cr,y,33b,5d,70,375,7x,1jl,35u,1jl,i,33k,1jl,15,1jl,3cr,1jl,x,1jl,339,1jl,5d,70,1jl,373,1jl,7w,1jl,35w,h,1jl,33o,1jl,11,3ct,1jl,w,1jl,339,5e,71,33c,1jl,36u,7x,35x,1jl,g,1jl,33p,1jp,h,1jl,335,1jl,1,1jl,9,1jl,3ct,1jl,u,1jl,2,339,5e,71,1jl,33b,4,1jl,36p,7x,1jl,35y,1jm,f,33x,1jl,a,1jl,33b,1jm,6,1jl,3ct,1jm,w,1jl,335,1jl,336,1jl,5e,72,1jl,33a,6,36o,7x,365,1jl,a,340,1jm,4,1jl,33e,1jm,3d0,1jl,y,1jl,335,5g,73,33a,1jl,5,36n,1jl,7x,368,1jl,7,34h,1jm,3d0,1jl,10,1jl,5f,73,1jl,339,1jl,5,1jl,36m,1jl,7x,1jl,369,5,34i,1jm,3cy,12,1jm,5f,74,33a,6,361,1jl,33o,1jl,7y,36a,1jn,34j,1jm,3cx,1jm,z,1jl,335,1jl,5g,74,1jl,339,6,1jl,35m,1jl,336,1jm,1,1jn,8,1jl,33m,7y,37s,1jn,34w,1,1jl,335,1jl,3b2,1jm,335,1jl,6e,75,33a,6,35q,1,1jl,d,338,1jl,1,1jl,33e,1jl,7w,1jl,37s,1jn,34t,1jm,5,1jl,3b3,1jm,6e,75,1jl,33a,1,1jl,3,1jl,352,1jl,336,1jm,3,1jl,33h,2,1jl,d,1jn,5,33e,7v,1jl,37u,1jm,34t,1jl,7,1jl,3b2,1jl,6f,77,1jl,339,1jl,335,3,353,1jl,c,1jl,339,1jl,336,1jl,n,33d,7u,1jl,37v,1jn,34r,1jl,9,3b2,6g,6u,335,d,1jl,339,1jm,2,352,g,1jm,1,1jl,2,336,o,33c,1jl,7f,1jl,335,1jl,b,37w,1jn,34s,9,1jl,3az,1jm,6g,6u,1jl,f,339,2,1jl,335,1jl,34y,1jl,n,1jl,q,33c,6z,1jl,f,1jm,a,1jl,37y,1,1jm,34r,1jl,9,3b0,6h,7b,339,4,1jl,34v,1jm,1f,33d,6y,335,1jl,4,1jm,7,1jl,335,a,380,1jn,338,1jl,34n,a,3ay,1jl,6h,76,1jm,3,1jl,339,4,1jl,34s,1jl,1i,33d,72,1jl,336,8,336,9,382,1jn,337,1jl,34n,1jl,9,1jl,3ax,1jl,u,336,5l,76,1jm,3,33a,5,1jl,34q,1jl,1i,1jl,33d,70,1jl,335,1jl,335,1jl,2,335,1jl,3,1jm,6,1jl,386,1jn,336,1jl,34o,a,3aw,1jl,u,1jl,335,5m,77,1jo,33a,1jl,5,1jl,34o,1k,1jl,33d,1jl,6w,1jm,7,1jl,336,9,389,1jn,335,1jl,3,34m,1jl,a,3at,1jl,v,1jl,5o,78,1jl,33d,1jl,6,34m,1jl,1l,33e,6w,1jm,i,38b,1jl,6,1jl,34m,1jl,c,3aq,w,1jl,5o,79,1jl,33d,6,1jl,34l,1m,33e,1jl,7e,1jl,38c,7,34n,d,1jl,3an,1jl,6l,7a,1jl,33d,6,1jl,34j,1jl,1m,1jl,33d,1jl,7e,38e,7,34n,1jl,c,1jl,33h,1jm,3a6,1jl,6m,7c,1jl,33c,1jl,6,34j,1n,1jl,33d,8,1jn,73,38e,8,34o,e,33c,1jl,336,2,1jl,3a5,w,1jl,5q,7f,1jl,33a,7,1jl,34h,1o,33d,4,1jl,337,1jl,1,335,1jl,70,1jl,38f,8,1jl,34n,1jl,e,1jn,336,1jl,336,1jl,4,3a4,1jl,u,1jl,335,1jl,1i,1jl,47,7g,1jl,339,1jl,8,34g,1jl,1n,1jl,33c,b,335,6y,1jl,38i,8,34o,o,1jl,2,3a4,u,1jl,335,5s,7i,1jl,338,1jl,6,34h,1jl,1o,1jl,33b,a,1jm,6y,38j,1jl,7,1jl,34n,1jm,1,1jm,i,1jm,2,1jl,3a2,v,1jm,5s,7j,338,1jl,6,34i,1p,1jl,339,1jl,a,1jm,6x,1jl,38k,8,1jl,34m,1,1jm,336,1jl,h,336,3,1jl,3a1,6p,7j,1jl,338,6,1jl,34g,1jl,1q,1jl,338,e,1jl,6v,38m,7,1jl,34m,1jl,1,337,1jl,f,1jl,336,1jl,5,1jl,39y,1jm,6o,7j,1jl,338,8,1jl,34e,1s,338,e,1jm,6t,1jl,38m,8,1jl,34m,1,337,1jl,e,1jl,338,9,1jl,335,1jm,33s,1jn,38z,1jn,6,1jl,6h,7j,33a,1jl,8,1jl,34b,1jl,1s,1jl,335,1jm,8,335,1jl,1,1jl,4,1jl,6s,38o,8,1jl,34l,1jl,337,1jl,d,1jl,339,h,1jm,335,1jl,335,1jm,3,1jl,4,1jl,7,1jl,38x,1jl,7,1jl,336,1jl,6g,7i,1jl,33b,9,34b,1u,1jm,9,336,5,1jm,6s,38o,1jl,7,1jl,34p,1jl,c,33b,14,1jl,38w,1jl,7,1jl,338,d,1jl,62,7j,1jl,339,1jl,a,34a,1q,1jl,335,1jm,a,337,1jl,5,1jl,1,1jl,6q,38p,8,34p,c,33c,1jl,15,1jl,38u,7,1jl,339,9,1jl,3,1jl,62,7k,1jm,338,1jl,1,1jl,8,1jl,348,25,336,1jl,7,1jm,6n,1jl,38q,1jl,7,1jl,34o,1jl,3,1jl,2,1jl,3,33e,1jl,15,38r,1jm,8,339,1jl,6,1jm,335,67,7n,1jl,338,1jl,9,1jl,346,1jl,26,336,8,1jl,2,1jm,6i,1jl,38s,1jl,8,34o,1jl,1,1jl,33m,15,38r,9,1jl,339,6h,7o,1jl,338,b,345,1jl,26,1jl,335,6u,38u,1jl,a,358,1jn,12,38p,9,1jl,33a,6h,7p,1jl,338,a,1jl,344,1jl,2d,1jm,1,1jl,6l,38u,1jl,a,1jl,35d,11,1jl,38l,a,33a,1jl,6h,7r,337,1jl,a,1jl,343,2g,1jl,1,1jl,6j,1jl,38u,1jl,b,35e,12,38h,1jl,c,33a,6i,7r,337,1jl,b,1jl,342,1jl,1n,1jl,339,1jl,335,1jl,l,335,1jl,6i,38w,c,35d,1jl,11,1jl,38f,1jl,d,33a,6i,7r,1jm,e,1jl,341,1k,1jl,33j,1jl,i,1jl,1,1jm,6e,1jl,38w,1jl,b,1jl,35d,1jl,12,338,1jl,388,1jl,e,1jl,338,6j,88,1jl,340,1i,1jl,339,1jo,33d,1jl,2,1jm,g,1jl,335,6d,38z,1jl,a,35e,1jm,14,1jl,35g,1jl,35k,1jl,337,1jl,335,1,1jl,j,337,1jl,6j,89,340,1h,339,1jl,3,1jl,33i,1jl,335,f,1jm,2,1jl,335,68,1jl,390,1jl,9,35g,z,1jl,335,1jl,35j,1jm,35j,1jm,335,1jl,n,1jl,336,6k,27,1jl,1,336,5y,340,1h,337,1jm,5,1jm,33h,1jl,335,1jl,c,1jl,6d,1jl,392,1jl,8,35f,11,33h,1jl,355,1jm,2,35j,1,1jl,q,1jl,335,6k,27,335,1,1jm,5y,1jl,33z,1jl,1e,1jl,336,1jl,3,1jl,335,1jl,8,1jl,33f,1jl,j,1jm,335,1jl,62,394,8,35f,12,33g,1,351,1jl,335,1jl,5,35h,v,1jl,6k,2f,336,5o,335,4,341,y,1jl,336,1jl,1,1jl,335,f,337,a,1jm,33e,f,1jm,67,394,8,35e,14,33f,1jm,34r,1jn,335,1jl,335,1jm,9,34z,1jl,33g,1jl,2,335,1jl,7g,2f,336,1jl,5t,33z,1jl,t,1jn,33e,e,1jm,g,1jl,33b,1jl,d,1jl,67,1jl,394,1jl,7,35d,1jl,15,33e,1,34q,1jl,j,34v,1jl,4,1jm,1,339,1jm,7m,2i,1jl,336,1jl,5p,340,r,1jl,33i,x,33f,1jl,7,337,67,1jl,395,1jl,6,1jl,35b,18,33c,1jl,1,1jl,34p,k,34u,1jl,7,1jl,337,1jl,7p,2k,338,5m,341,1jl,q,33j,x,1jl,33f,7,1jn,67,1jm,394,8,35a,1jl,19,1jl,338,1jl,4,34p,k,1jl,34r,1jn,7,1jl,336,1jl,19,1jl,6g,2m,335,1jl,5m,1jl,341,q,33i,1jl,z,1jn,33e,1jl,6f,1jl,393,9,359,1jl,1b,1jl,7,34p,l,1jl,34p,1jl,b,337,19,1jl,6g,89,344,p,33h,1,335,12,33g,1jl,6e,1jl,392,9,1jl,355,1jl,335,1jm,1j,34o,1jl,m,34o,1jl,c,1jl,336,19,1jl,6g,2o,336,1jl,5i,1jl,344,o,33g,1jl,12,1jl,33h,1jl,4,1jm,69,392,b,1jl,352,1jl,2,1jl,1j,1jl,34n,1jl,o,34m,1jl,e,1jn,7p,2o,338,5i,344,1jl,m,1jl,33g,1jl,12,337,1jq,335,1jl,6,1jl,337,1jl,2,338,1jm,5z,1jl,392,1jl,c,351,1jl,1m,1jl,34m,1jl,p,1jl,335,1jl,34i,1jl,b,1jl,33b,7o,2o,339,5i,344,m,33h,1jl,1j,1jl,33h,1jl,5x,393,e,350,1n,1jl,34i,1jm,v,1jl,34h,c,33c,7o,2o,338,1jl,5i,1jl,343,m,33h,o,1jm,x,33g,1jm,5v,393,1jl,d,1jl,34z,1jl,1n,34h,1jl,x,34h,1jl,a,1jl,33c,16,1jm,6h,2o,336,1jl,5m,1jl,342,j,1jl,33i,1m,1jl,33i,1jl,5u,1jl,392,1jl,e,34z,1jl,1n,34g,1jl,y,34h,b,33c,1jl,15,1jl,6j,7n,1jm,q,1jl,341,g,1jl,33k,1k,1jl,335,1jl,33l,5t,393,e,1jl,34v,1jn,1o,1jl,34f,z,335,1jl,34f,b,33c,19,1jl,2m,1jl,3t,7o,1jl,s,343,1jl,8,338,1jm,33g,1jl,335,1jl,12,1jl,d,1jl,336,1jl,3,1jl,33l,4,1jl,a,1jl,5c,394,1jl,c,1jl,34u,1s,34f,10,1jl,1,1jl,34e,1jl,a,1jl,33a,1jl,14,1jm,335,1jl,6i,8h,1jl,343,1jl,2,1jl,33q,1jl,335,11,1jl,33a,9,33m,1jo,336,1jl,4,33a,1jl,2,1jl,335,1jl,5c,1jl,395,c,1jl,34t,1s,1jl,34d,14,34f,1jl,a,1jl,338,1jl,15,339,1jl,335,1jl,6e,8j,1jl,34s,1jl,12,1jl,33b,8,1jl,335,1jl,1,1jp,338,9,1jl,5,33a,1jm,8,335,57,1jl,396,1jl,b,34s,1jl,1s,1jl,34b,1jl,15,1jl,34f,1jl,c,1jl,17,33b,2m,1jl,3s,8n,1jm,34m,1jm,13,1jl,337,1jl,336,1jl,h,336,1jl,f,1jp,4,1jm,5d,1jl,397,c,34p,1jm,1u,34a,17,1jl,34g,1j,1jl,33b,6f,8p,1jl,34l,1jm,1t,1jl,p,1jm,a,1jm,51,1jl,397,1jl,c,34l,1jl,1y,349,1jl,18,34g,1jl,1i,33c,6f,8r,34k,1,1jl,2r,1jm,55,399,d,34k,1jl,1y,1jl,346,1jl,1a,34h,1i,33c,1jl,6e,8s,1jm,34h,2u,1jl,2,1jm,40,1jl,335,y,1jl,399,1jl,c,34k,1z,1jl,345,1b,1jl,34i,1jl,1g,33d,1jl,6d,8v,1jl,34f,2w,1jl,42,1jn,7,1jl,p,39b,a,335,2,34e,25,344,1jl,1b,1jl,33d,1jm,348,1jl,1f,33d,6e,8x,1jm,34c,9,1jl,2m,1jl,46,1jm,4,1jl,p,39b,a,1jl,335,1,1jl,349,1jl,28,344,1jl,1b,33e,2,349,1jl,1e,33c,1jl,6e,91,349,1jl,6,1jm,1,1jl,2n,1jl,336,1jl,4x,1jl,39b,e,347,1jl,2a,343,1jl,1c,33c,1jl,3,1jl,34a,1jl,1a,1jl,1,33c,2l,1jl,3t,93,1jl,33f,1jn,33r,b,1jl,2n,1jl,335,1jl,49,335,1jl,n,1jl,39b,3,1jl,a,346,2c,1jl,33z,1f,1jl,33a,1jl,6,34b,1jl,19,335,1jl,33b,1jl,6f,95,1jm,33a,1jl,7,33p,1jl,1,336,1jp,33c,2i,1jn,48,1jl,o,1jl,39b,1jl,1,1jm,a,346,2d,33y,1jl,1g,1jm,337,1jl,7,1jl,34b,19,33b,1jl,6h,99,1jm,b,346,1jl,2h,335,4y,39d,1jm,335,1jl,8,1jl,346,2d,1jl,33u,1o,1jl,9,34b,1jl,18,33b,1jl,6h,9n,346,1jl,2g,335,46,1jl,1,1jl,o,1jl,39f,1jl,9,1jl,344,1jl,2f,33u,1y,34c,1jl,17,1jl,33a,2p,1jl,3s,9o,1jl,346,2f,1jl,43,1jl,1,1jl,335,1jm,o,39h,9,1jl,341,1jm,2h,1jl,33s,1jl,1y,34d,18,33a,1,1jl,2m,1jm,3s,9p,1jl,345,1jl,2f,335,1jl,41,335,2,1jl,o,1jl,39k,8,1jl,33x,1jl,2m,33s,1jl,1y,34d,1jl,17,33c,1jl,2l,1jl,3t,9q,1jl,344,2g,336,4t,1jl,39l,1jl,7,33t,1jl,2r,33s,1y,34e,18,335,1jm,337,1jl,6g,9r,1jl,343,1jl,2f,1jm,4u,1jl,39l,1jl,6,33s,1jl,2s,1jl,33r,1y,1jl,34d,18,1jm,338,2,1jn,6c,9s,1jl,342,2h,1jl,4v,1jl,39l,1jl,4,1jl,33r,1jl,2t,1jl,33r,1z,34d,19,33a,1jl,337,1jm,2,1jl,2b,1jl,3v,9u,1jm,33y,1jl,2g,1jm,4w,39m,1jl,3,1jm,33m,1jl,2y,33r,1z,34d,1jl,16,1jl,1,339,1jl,338,1jl,336,1jl,336,66,9z,1jl,33u,1jl,7e,1jl,39n,1,1jl,2,33k,1jl,30,33r,1z,1jl,34c,1jl,17,1jl,2,1jm,1,1jm,335,1jl,338,1,336,29,1jl,3w,a3,1jl,33q,2h,1jl,5,1jl,4q,1jl,39p,2,1jl,33h,1jl,33,1jl,33q,1jl,1d,335,1jl,k,1jl,33a,1jl,2,1jl,341,1jl,17,338,1jl,1,335,1jm,335,1,1jl,336,1jl,2a,1jm,3w,a5,1jp,33k,2h,1jl,5,335,1jl,4p,1jl,39p,1jl,2,33d,39,33q,1jl,1d,335,1jl,k,1jl,33a,1jl,2,1jl,342,18,1jl,337,1jl,4,1jm,337,1jl,67,a9,1jl,33k,7e,1jl,39p,1jo,33a,1jl,3a,33q,1jl,1c,336,l,1jl,33a,1jl,2,343,19,337,6,1jn,336,67,aa,1jl,33j,1h,1jm,5v,1jl,39q,1jm,1,1jm,335,1jl,z,1jl,337,1jl,29,1jl,33p,1d,1jl,335,l,33b,3,1jl,336,1jl,33y,1jl,19,337,1jl,1,335,1jl,2,1jt,63,ab,1jl,33i,1a,1jl,336,5,1jl,2,1jl,5t,39s,1jl,13,1jl,337,1jl,2a,33p,1d,1jl,335,j,1jn,33a,1jl,7,1jl,33w,1jl,15,1jl,4,336,1,1jl,335,1jl,335,1,1jl,336,1jl,1,339,62,ac,1jl,33h,19,338,1jl,3,335,1jl,3,1jl,1,1jm,p,335,50,39s,3i,1jl,33n,1e,336,k,1jm,33a,9,33w,16,1jl,335,1jl,2,1jl,3,1jl,3,1jl,337,1,1jl,338,1jl,61,ad,1jl,33f,1jl,18,1jl,338,3,1jl,336,5y,39q,t,337,2o,33m,1jl,1e,335,1jm,j,1jm,339,1jl,9,1jl,1,33u,16,335,1jl,6,1jm,3,1jl,2,335,1jl,1,1jl,337,62,ae,33f,1jl,16,339,1jl,5,336,1jl,5y,1jm,39l,1jm,r,1jl,338,2p,33l,1jl,1e,335,1jl,k,1jl,33a,b,1jl,1,33t,16,1jl,8,337,1jm,4,339,1jl,61,af,1jl,33d,12,1jo,339,1jl,5,1jl,33a,1jl,v,1jl,4y,1jm,39o,k,1jo,33b,2p,1jl,33k,1jl,1e,1jl,l,1jl,1,1jl,338,c,1jl,33s,16,1jm,8,339,4,339,1jl,61,ag,1jl,33c,z,1jm,1,33e,1jl,1,1jl,33e,1jl,f,1jm,335,b,1jm,4x,336,1jm,39o,d,1jl,33k,2q,33l,22,338,1jl,d,33q,1jl,16,335,1jl,9,338,1jl,1,1jo,336,1jl,336,4k,1jl,1g,ag,1jl,33d,x,1jl,33h,1jl,33h,b,1jl,3,1jn,9,1jn,52,1jl,39n,1jl,7,1jm,2,33m,2q,33l,1d,1jm,l,1jm,338,e,1jn,33m,1jl,17,335,1jl,8,1jl,337,1jl,336,1jl,335,1jn,335,1jl,63,ah,33d,w,33x,1jl,1,1jn,337,1jl,7,33d,1jm,336,55,39n,1jl,3,1jl,33s,2q,1jl,33k,1d,335,1jl,m,1jl,337,1jl,f,1jl,33l,1jl,19,337,7,1jl,335,1jl,335,1jl,336,1jl,335,1jm,1,336,63,ag,1jl,33e,u,1jl,33j,1jl,33q,1jl,5,33b,1jl,4,336,1jl,54,1jl,3ae,1jm,2q,33j,1jl,22,337,i,1jn,33e,1jm,1a,336,1jm,7,1jl,2,1jl,339,1jl,2,336,1jl,335,61,ag,1jl,33e,1jl,t,33j,1jl,1,1jl,343,2,1jl,337,56,1jl,3ad,2s,1jl,33g,1jl,23,1jl,337,i,1jm,1,1jl,33c,1jl,1b,336,e,336,1jl,335,1,336,1jl,336,1,335,61,ah,1jl,336,1jl,33b,1jl,s,33j,3,347,5a,1jl,3ab,2s,1jl,33g,2,1jm,1z,1jl,1,337,m,1jl,33b,1b,335,1jl,d,1jl,33c,1jl,2,1jn,335,5z,aj,335,1,33c,1jl,b,1jn,d,33j,1jl,2,1jl,347,1jl,59,3ab,2t,33f,3,1jl,336,1z,1jl,337,2,1jm,i,33b,1jl,1a,336,e,1jl,338,1jl,336,1jl,3,1jl,336,1c,1jl,4n,an,1jl,33b,1jl,8,1jm,338,1jl,8,1jl,33l,2,34a,59,3a9,1jl,2t,33f,1jm,2,337,1y,338,1jn,j,33a,1a,1jl,336,1jl,f,1jl,336,1jl,7,1jl,336,1jl,1b,1jl,4n,ap,33a,1jm,4,1jl,336,1jn,33a,6,33m,1jl,34b,59,1jl,3a8,2u,1jl,33c,1jl,4,1jl,338,1a,1jm,l,33b,j,338,1b,1jl,336,1jl,h,1jl,335,1jl,335,3,1jm,2,337,5z,ap,33d,1jm,338,1jm,1,1jl,339,1jl,3,1jl,34u,1jl,5a,3a7,2w,33b,6,1jl,338,1jl,1w,33b,j,337,1b,1jl,336,1jl,q,33a,1jl,5y,ap,33k,4,1jl,339,1,1jl,34u,1jn,335,1jl,57,3a6,1jl,2x,33a,6,1jl,339,1v,1jl,33b,1jl,i,335,1jl,5,1jl,16,336,l,1jl,336,2,1jm,33a,1jl,5y,ap,1jm,33h,3,1jl,335,1,33a,1jl,350,1jl,54,1jl,3a6,2j,1jl,e,1jl,338,1jl,6,33b,1a,1jl,j,1jl,33c,1v,1jm,m,338,1,33d,5y,as,335,2,1jm,339,1jl,7,1jl,358,1jl,53,1jl,3a4,1jl,30,335,1jl,7,1jl,33b,1a,1jn,i,335,1jl,33a,1jl,1u,1jm,j,1jl,33k,5y,ax,33a,7,35a,1jl,53,3a3,1jl,3b,33b,1jl,1a,1jl,j,335,1jl,1,33a,1t,1jm,j,1jl,33l,5y,aw,1jo,338,7,35a,1jl,52,1jl,3a2,1jl,3b,33c,1x,33a,2e,336,1,337,1,1jl,33e,1jl,v,335,51,aw,1jm,2,337,1jl,7,1jl,35a,1jl,52,1jl,3a1,3c,33c,1jl,1a,1jl,m,339,1jl,1t,1jm,i,336,1,335,1,1jl,2,1jl,33e,v,1jl,1v,1jm,1u,1jm,18,b0,1jm,a,1jl,359,1jl,55,1jl,39x,3d,33d,1a,1jl,335,m,339,1t,335,i,1jl,335,1jl,6,33e,1jl,4x,1jn,x,bd,35a,1jl,55,1jl,39v,1jl,3d,33d,1b,335,m,1jl,33b,1jl,1n,1jl,336,1jl,i,1jl,6,1jl,33a,1,1jl,335,1jl,3i,335,1jl,2e,be,35b,56,39u,3e,1jl,33b,1jl,1y,1jm,33b,1n,338,1jl,g,336,1jl,6,33a,2,335,5z,be,35c,1jl,55,1jl,34o,1jl,386,1jl,3f,33b,1z,1jl,33d,1l,33a,g,1jm,7,33b,1,1jl,5z,be,35d,1jl,55,1jl,34f,1jm,b,1jl,381,1jl,3f,1jl,337,1jm,23,33d,1i,33b,c,1jn,b,33a,61,be,1jl,35o,1jm,4u,1jl,34c,1jl,e,1jl,380,3i,1jl,1m,1jl,j,33d,1jl,1g,1jl,33c,1jm,9,1jn,c,1jn,336,4v,1jl,15,be,35s,1jl,4t,1jl,347,1jl,j,37z,1jl,54,1jl,336,1jl,h,33f,1e,1jl,33g,q,335,62,be,35v,4s,1jl,344,1jl,m,37x,1jl,55,1jl,337,1jl,2,1jl,c,1jl,33g,1c,1jl,33j,1jl,2,1jl,4q,1jl,1w,be,35w,4s,1jl,33m,1jq,33c,1jm,o,37x,57,33e,a,1jl,33f,1jl,1c,33j,2,336,6n,be,1jl,35w,1jl,4s,33f,1jl,e,337,1jl,r,1jl,37v,58,1jl,33e,a,33g,18,1jl,33i,1,1jl,6t,be,1jl,35y,4t,33b,1d,33f,1jl,37i,1jl,59,33e,1jl,9,33g,16,33m,1jl,w,1jl,5w,be,35z,1jm,4t,1jl,335,1jl,1g,1jl,338,1jm,5,37h,5b,33e,9,33g,15,1jl,33m,1jl,v,1jl,335,5w,be,361,1jl,6o,37f,2u,1jm,2h,1jl,33c,1jl,8,1jl,33f,i,335,1jl,l,33l,y,1jm,5w,2a,1jl,93,1jl,361,6n,1jl,1,1jl,37c,5f,1jl,33d,8,33f,i,336,k,33l,z,1jm,5w,bf,361,6m,336,2,37b,5i,1jl,33c,1jl,6,1jl,33e,i,1jm,j,33l,1jl,u,1jm,61,be,362,6l,1jl,335,1jl,3,379,1jl,2w,1jl,2m,33e,6,1jl,33d,12,1jl,33m,v,1jl,61,bd,1jl,362,1jl,6l,1jl,4,1jl,377,1jl,5l,33e,1jl,5,33d,a,1jm,o,1jl,33n,1jl,1h,1jl,4m,1jl,s,bd,364,6q,377,1jl,5f,1jl,335,5,1jl,33e,5,33d,2,1jl,5,1jm,b,1jl,a,1jl,33s,u,1jl,62,bb,366,6q,376,5i,336,1jl,4,33f,5,33d,1jm,s,33u,1jl,t,1jl,b,1jm,5p,b9,1jl,367,1jl,6p,375,5l,335,4,1jl,33f,1,1jl,3,1jl,33c,s,1jl,33v,1jl,14,336,5p,2i,1jl,8q,36a,6o,373,1jl,5p,1jm,2,1jl,33f,1jn,1,1jl,33b,1jl,s,33v,13,335,1jl,335,1jl,5p,2h,1jl,335,8p,1jl,36a,6o,372,5x,33g,1jl,3,1jl,33a,k,336,1jl,4,1jl,33v,12,1jl,335,4z,1jm,r,2j,1jl,8n,1jl,36c,1jl,6c,1jl,8,371,5z,1jl,33g,1jn,2,1jl,338,j,1jl,339,1jm,33x,q,336,9,336,1jn,5p,b8,36d,6k,1jl,36z,1jl,5u,1jl,335,1jl,4,33i,1jl,3,1jp,i,346,1jl,8,1jm,d,337,8,1jl,339,4x,1jl,r,b6,1jl,36d,1jl,6k,1jl,36y,1jl,5w,336,1jl,3,33l,1jm,1,1jo,g,1jl,347,1jl,7,338,1jn,7,337,1jl,8,1jl,339,5p,b3,1jl,36f,1jl,6m,36x,1jl,5x,1jl,336,3,1jl,33l,1jl,1,1jo,g,345,1jl,337,4,1jl,33m,1jl,9,1jl,338,4y,1jl,r,b3,1jl,36g,6l,1jl,36w,1jl,5z,1jl,335,4,33m,l,344,9,33m,1jl,a,1jl,338,1jl,5p,b3,1jl,36f,1jm,69,335,a,36w,1jl,66,33m,1jl,k,1jl,342,1jl,8,336,1jl,1,1ju,338,1jl,c,336,1jl,336,1jl,5o,9t,1jl,335,18,1jl,36c,1jl,338,1jm,66,1jl,335,a,36v,1jl,68,1jl,33l,3,1jl,h,1jl,341,1jl,8,336,s,1jm,335,5s,9t,1jl,335,1jn,14,1jl,36c,1jl,33b,1jn,6f,36u,1jl,65,335,4,1jl,33k,2,1jl,335,1jl,g,1jl,341,8,1jl,335,1jl,t,1jl,335,5,1jm,2,338,1jl,5e,9t,337,1jm,14,36d,1,1jl,33e,6e,36t,1jl,66,335,1jl,4,33k,2,335,1jm,g,342,9,335,1jl,5,1jm,k,338,1jl,8,1jl,337,1jl,2,1jl,336,1jl,3r,1jl,1g,9u,1jl,336,1jl,335,1jl,2,1jl,y,1jl,36d,1jm,33d,1jo,335,1jl,66,1jm,36t,1jl,67,1jl,6,1jl,33h,3,1jm,i,341,1jl,7,1jl,336,a,1jl,335,1jl,e,1jl,336,1jl,335,9,1jl,4,1jl,339,1jn,5,1jn,3f,1jl,t,1jl,m,9u,337,1,1jl,2,1jl,335,x,1jl,36e,1jm,33d,1jl,33a,1jl,65,36t,1jl,69,1jm,5,33i,1jl,l,340,1jm,7,337,1jl,3,1jl,335,1jl,33a,e,1jo,1,1jl,7,1jm,335,1jl,33f,1jl,2,1jl,1,1jl,336,1jl,3p,1jl,i,1jl,m,9u,1jm,2,1jl,11,36p,1jl,33e,1jl,62,1jl,36s,6a,336,1jl,4,1jl,33k,j,1jl,33y,1jl,8,339,1jl,2,33a,1jn,s,1jl,33i,2,335,3,336,1jl,48,1jm,k,9y,1jl,11,1jl,36o,1jl,33g,1jn,5z,36r,1jl,6a,1jl,336,5,33k,m,33v,1jl,9,33h,1jl,337,1jl,f,335,1jl,b,33i,e,1jl,1a,335,3d,b0,1jl,36l,1jm,33l,1jl,5y,1jl,36q,6c,336,1jl,4,1jl,33j,3,337,1jl,a,1jl,4,33u,1jl,a,33f,1jl,2,1jo,2,1jo,8,1jl,337,7,1jm,5,33e,4,1jm,336,1jm,2,1jl,337,1jl,18,1jm,3c,b0,1jl,36h,1jl,33r,5z,36p,6e,1jl,6,33j,1jl,1,1jl,338,e,1jl,33u,b,33e,5,1jl,2,1jl,1,33b,1jm,d,337,5,1jl,33d,6,1jl,337,1jl,33b,1jl,u,1jn,3n,b0,376,1jl,5y,1jl,36m,1jl,6h,335,4,33k,1jm,338,f,33u,a,1jl,33e,a,1jl,5,335,g,1jl,7,1jl,33c,1jl,8,1jm,33d,1jl,s,337,1jl,3m,b0,1jl,375,1jm,2,1jn,5t,36l,1jl,6i,1jm,3,1jl,33j,1jl,336,1jl,336,1jl,e,33u,1jl,9,33g,f,1jm,q,1jm,2,336,1jl,7,33k,1jm,s,1jl,8,1jm,3a,b1,1jl,37c,1jl,5s,1jl,36h,1jm,6k,1jl,335,3,1jl,33q,1jl,2,1jl,336,7,1jl,33t,9,33h,1jl,13,1jo,33b,5,1jl,33o,1jl,y,336,1,1jl,38,x,1jl,a4,1jl,37l,1jl,5j,1jl,36g,6n,335,1jl,3,33q,1jl,1,1jl,337,7,1jl,33s,1jl,9,33a,1jl,2,339,1jl,l,1jl,33b,1jn,6,33f,1jl,3,1jl,33r,1jl,z,1jn,1,1jm,33,z,1jl,a3,1jl,37m,1jl,5i,1jl,36f,6o,335,4,33m,1jl,1,1jm,2,337,9,1jm,3,339,1jl,33g,a,33a,1jl,2,33a,e,338,1jl,2,1jl,33e,1jl,6,1jl,33e,2,1jl,33u,1jl,z,1jl,335,1jl,2,1jl,31,b2,1jl,37p,5i,1jl,36d,1jl,6o,1jl,5,33l,n,338,1jl,2,1jl,335,1jl,33c,1jl,9,33b,1,1jl,339,1jl,e,339,1,1jl,335,1jl,336,1jl,33b,1jl,7,34b,1jl,w,336,33,b1,37s,1jl,5h,1jl,36c,6w,33k,n,1jl,a,33c,b,1jl,338,1,1jl,339,1jl,e,1jl,338,2,1jl,337,5,1jl,336,1jl,7,337,1jl,348,1jl,x,335,32,b0,37v,5h,36b,1jl,6x,33j,y,338,2,335,1jl,c,338,3,339,1jl,1,1jl,d,1jm,f,1jl,7,337,1,1jl,34a,1jl,u,1jl,335,1jl,30,2s,1jl,86,37x,5h,36a,6y,1jl,33i,y,1jm,4,1jl,d,338,4,33b,12,1jl,335,1jm,3,1jl,349,q,1jm,2,336,1jl,1,1jl,2x,ay,1jl,37y,5h,368,1jl,6z,1jl,33h,1i,338,4,33a,1jl,15,1jl,4,1jl,349,1jl,o,337,1jm,336,2z,l,1jl,9,1jl,a2,1jl,37z,1jl,5g,367,1r,1jm,59,1jl,33f,1i,338,3,1jl,336,1jl,1,1jl,336,1f,346,1jn,l,338,1jl,335,1jl,2z,az,381,1jl,5e,1jl,365,1,1jm,71,1jl,33e,1i,337,1jl,4,1jl,335,1jl,337,1jl,1h,1jl,344,1jl,l,1jl,337,1jl,1,1jl,30,az,387,1jl,59,364,1jl,1,1jl,335,73,33d,1h,1jl,337,1jl,5,335,1jl,337,1jl,1k,1jl,341,1jl,g,335,3,1jl,337,1jl,9,335,2t,az,1jl,387,59,1jl,363,1jl,1,1jm,6w,1jm,6,33c,1h,339,5,335,1jl,338,1,1jl,11,1jl,5,1jl,c,340,1jl,4,335,2,1jl,2,1jl,4,1jl,335,1jl,1,1jl,339,9,335,1jl,2s,2o,1jl,8b,387,1jl,58,1jl,363,79,338,1jl,335,1jl,q,1jl,r,336,1jm,8,1jm,12,1jn,3,1jl,336,d,342,1jl,4,335,1jl,33h,1jm,a,1jl,335,1jl,2r,az,389,59,363,1jl,335,78,335,3,1jl,1,1jm,2,1jm,k,1jl,u,1jm,c,1jm,x,1jl,335,5,336,e,343,1jm,1,1jo,33e,1jl,c,1jl,336,1jl,2q,az,1jl,388,59,362,1jm,335,7d,1jl,33a,1jm,1d,1jm,1h,337,1jl,d,346,5,33b,1jl,f,1jl,336,1jl,2p,b1,387,1jl,58,1jl,362,1jl,335,1jl,7b,1jm,33e,9,1jl,11,1jm,1h,337,1jl,d,1jl,345,1jl,6,1jo,i,1jl,336,1jl,2o,b2,1jl,385,1jl,59,363,7b,1jn,33f,1jl,7,1jl,336,1jm,2h,337,f,1jl,344,1jl,t,337,1,1jm,2l,b4,385,59,1jl,363,7b,1jl,33n,1jl,33c,1jm,338,1jl,3,1jl,335,1jl,21,335,1jl,g,1jl,341,x,1jl,335,1jl,2,336,1jl,2j,b4,1jl,384,5a,363,1jl,3m,1jl,3r,1jl,33x,1jl,1,1jl,o,1jl,v,1jl,b,336,q,1jl,341,1jl,x,1jm,3,336,2j,b5,384,5a,362,1jl,3n,1jl,3r,1jl,33t,1jl,21,336,p,1jm,343,13,1jl,335,2c,1jl,5,b5,1jl,383,5b,361,1jl,1,1jl,7i,33q,1jp,1a,1jm,336,1jl,1,1jl,e,1jl,336,p,346,10,335,6,1jl,335,1jl,2c,b6,383,29,1jl,31,362,1jm,7l,1jl,4,1jm,33m,19,337,1jl,b,335,1jl,4,336,p,33t,1jl,2,1jm,33e,1jl,y,335,1jl,335,1jl,4,1jl,336,1jl,2a,b7,382,5c,361,7v,1jl,33o,3,1jl,3,1jm,336,3,1jl,e,335,3,1jl,1,1jl,336,1jl,1,1jl,8,335,1jl,a,1jm,p,1jl,33r,1jm,7,1jl,33d,x,1jl,1,337,5,336,1jl,22,1jl,6,b8,380,1jl,5c,360,1jl,7z,1jo,337,1jm,33d,1,1jl,336,1,1jl,335,1jl,339,1,1jl,1,1jl,338,1jl,2,1jm,1,339,1jl,338,1jl,1,1jp,336,e,1jl,q,1jl,337,1jl,335,4,1jl,33f,1jn,a,33c,b,1jl,n,1jl,337,5,1jl,335,1jl,2,1jm,24,u,1jl,ad,1jl,37z,5d,361,89,1jl,336,1jl,1,336,1jl,1,1jl,33a,1jl,33a,1jl,33h,1,1jm,1,1jl,3,1jl,33b,1jl,1g,1jl,33f,1jm,a,1jl,33c,a,1jl,n,1jl,335,1jl,336,5,1jl,3,1jl,335,24,4f,335,1,1jl,6r,37z,5c,362,8e,1jl,2,1jm,335,1jl,33a,1jn,3,1jo,338,1jl,b,1jl,33a,1jl,1j,1jl,33f,c,33c,1jl,f,1jl,j,1jl,1,1jl,9,1jl,335,1jl,23,b9,37y,5d,362,1jl,8k,1jn,r,1jl,33a,1jl,1m,1jl,33c,1jl,e,33e,d,1jl,335,o,335,3,1jm,1,336,23,z,1jl,3f,1jl,6u,37w,1jl,5d,363,8t,1jl,337,1jl,e,1jl,339,1jl,1w,1jl,g,1jl,33d,3,337,1jl,y,337,1jl,2,1jl,335,22,4k,1jl,6p,37v,1jl,5e,1jl,362,8s,1jl,33a,1jl,b,1jl,339,2h,33f,1,1jl,336,y,1jl,338,2,335,1jl,21,4j,335,1jl,6p,1jl,37t,1jl,5g,362,1jl,8t,1jm,338,b,339,1jl,2i,33e,3,335,1jm,x,1jm,336,1jl,24,bb,37t,5h,363,1jl,8v,337,1jl,9,1jl,338,1jl,1x,1jm,k,1jl,33e,1jl,1,1jl,335,14,1jl,22,4l,1jl,6p,1jl,37r,5j,364,78,1jl,1m,1jl,5,1jl,5,1jn,2r,1jn,339,16,336,1jm,1z,4l,1jl,6q,37p,1jl,5k,1jl,363,1jl,77,1jl,1r,1jm,4,1jl,335,22,1jn,t,336,1jm,16,337,e,1jm,1j,bd,37n,1jl,5m,363,1jl,94,335,1jl,23,1jl,336,24,1jn,d,1jm,1j,bd,37n,5n,363,1jl,9y,1jl,3,1jl,1,1jn,335,f,1jm,k,337,1jl,44,34,1jl,88,1jl,37l,5o,363,b,335,9m,1jl,339,1,1jl,337,1jl,e,335,l,338,14,1jm,2,335,1jl,m,1jl,27,bf,37j,1jl,5o,363,a,1jl,335,9m,33a,4,337,1jl,a,1jm,m,338,15,1jl,335,p,335,1jl,p,1jl,1g,bf,37j,5p,363,b,335,9m,1jn,335,1jl,5,33a,1jl,5,1jm,n,1jl,338,1jl,1w,1jm,25,bf,1jl,37h,1jl,5o,364,1jl,e,335,i,1jm,92,1jm,2,1jm,33e,1jl,337,1jl,336,1jl,j,33a,43,bg,37h,5p,364,1jl,b,1jm,1,1jm,g,1jl,336,1jl,8z,1jl,33t,i,1jl,33a,1jl,3q,1jl,b,bh,37f,5o,1jl,365,1jl,h,1jl,e,338,8y,1jl,33t,k,33b,3q,1jl,b,bh,1jl,37b,1jl,335,1jl,5n,1jl,366,1jl,h,335,e,338,1jl,8w,1jl,33t,1jl,j,1jl,33b,42,bi,37b,1jl,5p,368,w,339,8w,1jl,33t,1jl,j,33c,1jl,41,f,1jl,e,1jl,ao,379,1jl,5p,368,1jl,t,1jm,33a,1jl,8v,1jl,33r,m,33c,1jl,41,t,336,1jl,an,379,1jl,5p,368,1jl,s,1jl,33d,8u,33t,1jl,1,1jl,j,33c,1jl,2m,1jl,1e,u,1jm,336,ak,1jl,379,5p,1jl,369,s,1jl,33d,8f,1jl,2,336,1jl,8,1jl,33t,1jm,336,h,1jl,33d,2m,1jm,1d,w,1jm,ak,1jl,379,1jl,5o,36a,s,1jl,33d,8f,33a,1jl,7,33u,1,336,1jl,i,33d,2m,1jm,1d,7,1jl,s,1jm,ah,379,5p,36a,1jl,r,33e,8b,1jl,1,335,1jl,33c,5,1jl,33t,3,1jm,i,33h,2i,1jm,1d,bk,378,5p,36a,1jl,q,1jl,33e,8b,33g,1jl,5,33s,1jl,n,33i,2e,1jl,1h,bl,1jl,376,5o,1jl,36a,1jl,p,33g,1jl,8a,1jl,33j,1jl,33t,o,33j,2d,335,1,1jl,3,1jl,1b,bm,376,1jl,5n,36b,o,1jl,33i,89,1jl,34b,1jl,m,33j,1jl,2c,337,3,1jl,1b,bn,375,1jl,5n,36b,n,1jl,33j,87,1jl,34f,l,33j,1jl,2c,1jl,336,1,1jl,335,1jl,1b,bo,1jl,373,1jl,5m,1jl,36a,m,1jl,33i,1jl,336,87,1jl,34h,1jm,g,1jl,33j,1jl,2d,336,3,335,1b,3v,1jl,7u,1jl,372,3o,1jl,1x,36a,1jl,i,1jm,33l,1,335,1jl,87,1jl,34i,1jl,g,33l,2e,1jm,2,1jm,1a,3t,1jl,b,1jl,7m,370,1jl,5m,369,1jl,h,1jm,33n,1jl,86,1jl,2,1jl,34k,1jl,e,33l,2e,1jl,335,1,1jl,335,19,1jm,1jl,3s,1jl,80,1jl,36x,5n,368,1jl,h,33r,83,1jl,2,34p,1jl,5,1jm,6,33l,2f,1jl,335,1jl,335,1jl,16,1jl,336,1jl,1jl,34,1jm,u,1jm,7t,1jl,36v,5n,368,i,33q,1jl,83,335,1jl,1,34r,3,1jl,335,1jl,5,1jl,33l,1jl,2e,1jm,1,1jm,14,33a,335,35,1jl,8r,1jl,36t,5n,366,k,33r,81,1jl,337,2,34t,1jl,7,33n,1jl,2g,1jm,14,336,1jo,4,1jl,bu,1jl,36r,1jl,5m,1jl,363,1jm,k,33q,1jm,81,338,1jl,34v,1jm,4,1jl,33o,3g,1jm,a,3c,1jl,8p,36p,1jl,5m,1jl,361,1jl,m,1jl,33q,82,1jl,351,1jl,4,33p,1jl,3h,1jm,335,1jl,3,1jl,2,3c,1jl,336,1jl,x,1jl,7o,1jl,36p,5m,1jl,35z,1jl,o,1jl,33q,82,1jl,353,1jm,33r,2f,1jl,335,1jl,y,1jl,338,1jm,4,3,1jl,2,1jl,37,1jm,w,1jl,7q,1jl,36n,5n,1jl,35x,1jl,r,33q,82,1jl,35s,2g,1jl,z,33a,2,1jl,2,4,1jl,47,1jl,7r,1jl,36l,5p,35x,s,33q,83,35r,1jl,3g,1jl,338,1jl,2,1jl,2,4d,1jl,d,1jl,2,1jl,7b,36j,1jl,5p,1jl,35v,t,33p,1jl,81,1jl,35t,1jl,3h,1jm,7,n,1jm,45,1jl,7b,36j,1jl,5q,1jl,35t,u,1jl,33o,1jl,80,1jl,35u,1jl,2i,1jl,17,1jl,13,1jl,b1,36j,1jl,5r,1jl,35r,1jl,u,1jl,33o,81,35v,1jl,2h,1jl,335,1jl,z,1jl,6,5,1jl,y,335,b1,1jl,36i,1jl,5s,35p,x,1jl,33n,1jl,80,1jl,35x,1jl,1f,1jl,20,335,1jl,6,c6,1jl,36i,1jl,5s,1jl,35n,z,1jl,33m,80,1jl,361,1d,1jl,10,1jm,16,c7,36i,5u,35m,10,1jl,33m,7z,1jl,363,2e,335,16,c7,36h,5v,1jl,35k,11,33m,1jl,y,1jl,6w,1jm,367,1jl,3j,c7,36g,1jl,5w,35j,1jl,11,33m,y,1jl,335,6s,1jl,36e,1jm,1o,1jl,m,1jl,14,c7,36g,5x,1jl,35i,11,1jl,33m,y,336,1jl,6o,1jl,36j,1o,336,1jl,7,1jl,1h,c7,36f,1jl,5y,35j,10,33m,1jl,y,1jl,6f,1jl,4,1jl,335,1jn,36k,1q,337,1jl,5,1jl,1,1jl,1f,4l,1jl,7l,36e,1jl,5z,1jl,35i,1jl,y,1jl,33m,r,335,1jl,6m,1jl,2,1jl,36r,1p,1jl,337,1jl,6,335,1jl,1e,i,1jm,1o,1jl,9y,36e,61,35i,1jl,y,33n,q,1jl,336,1jl,6n,36u,1q,337,1jl,5,1jl,335,1e,k,1jl,bm,36d,1jl,62,35i,x,33n,1jl,r,1jl,335,1jl,6m,36v,1jl,1p,1jl,338,7,1jm,1b,c7,36d,63,1jl,35h,1jl,v,1jl,33n,7e,1jm,36x,1r,1jl,337,1jl,5,1jm,p,1jl,l,c7,36d,1jl,63,35h,1jl,v,33o,7b,1jl,1,1jl,36z,1t,338,1h,c7,36c,1jl,64,1jl,35h,v,33n,1jl,7a,336,1jl,370,1jn,1r,1jl,337,1g,c6,1jl,36a,68,1jl,35g,1jl,u,33n,7b,374,1jl,335,1jl,335,1r,1jl,335,1g,c6,1jl,369,1jl,69,35g,v,33n,7a,1jl,378,1jl,1t,1jm,1d,c6,36a,1jl,68,1jl,35g,1jl,u,33m,1jl,7b,378,1jl,38,c5,362,1jn,6f,1jl,35g,1jl,v,33l,7c,378,1jl,38,c5,1jl,35z,1jl,6j,1jl,35g,w,1jl,33k,7c,378,1jm,37,c6,35x,1jl,6l,1jl,35g,w,1jl,33k,7b,37b,1jl,36,c5,1jl,35u,1jm,335,1jl,6l,1jl,35g,1jl,v,33k,1jl,7a,1jl,37b,1jl,36,c5,1jl,35r,1jl,6r,1jl,35g,w,33k,7b,37e,1jl,34,5q,1jl,6e,1jl,35q,1jl,6t,35f,1jl,w,1jl,33i,1jl,7b,1jl,37e,34,c5,1jl,35p,6v,1jl,35d,1jl,y,33i,1jl,7c,37f,1jl,32,c5,1jl,35n,1jl,6x,35b,1jl,10,1jl,33h,7d,37g,2,1jm,2y,c6,35m,1jl,6y,358,1jl,14,1jl,33e,1jl,7e,1jl,37g,1,335,1jl,2y,c5,1jl,35l,1jl,6z,356,1jl,17,1jm,339,7j,37i,2z,c5,35l,1jl,70,354,1jl,1c,1jl,335,1jl,7g,1jo,1,37h,2z,c5,35l,71,354,8x,335,1jl,335,1,1jl,37g,2z,c5,35l,71,1jl,353,1jl,8w,1jm,336,1jl,37g,2z,c5,35l,71,1jl,354,8x,335,1jl,37i,2z,c5,35l,72,354,8y,37j,2z,c4,1jl,35l,72,1jl,353,8y,1jl,37i,2z,7u,1jl,49,35m,72,1jl,352,1jl,8z,37i,1jl,2y,c4,35m,1jl,72,352,1jl,90,37h,1jm,2x,c4,35m,1jl,72,1jl,351,91,37i,2y,c3,1jl,35m,74,351,91,37i,2y,c3,35n,75,34z,1jl,91,1jl,37h,1jl,2x,c3,35m,1jl,76,1jl,34x,93,1jl,37h,2x,c2,1jl,35m,78,1jl,34v,1jl,94,37h,2x,c1,1jl,35l,1jl,7a,34u,1jl,95,1jl,37f,1jl,2x,c2,35k,1jl,7c,34r,1jl,98,37f,2y,c2,35j,1jl,7d,1jl,34q,99,1jl,37e,2y,c2,35i,1jl,7f,34p,9a,1jl,37d,1jl,2y,c2,35i,7g,34o,1jl,9a,1jl,37d,1jl,2y,c2,35h,1jl,7g,1jl,34n,9b,1jl,37d,2z,c1,35e,1jm,336,7i,34m,9d,37d,2z,c1,35e,2,335,1jl,7i,1jl,34k,1jl,9d,37c,1jl,2z,c1,35d,1jl,1,336,7k,34k,9e,1jl,37b,1jl,2z,c1,35d,1,336,1jl,7k,1jl,34i,9g,37b,1jl,2z,c1,35b,1jl,2,335,1jl,7m,1jl,34g,9i,37a,30,c1,1jl,35a,1,1jl,335,7p,34e,1jl,9j,34u,1,1jl,35i,30,c1,1jl,35b,1jl,7q,1jl,34c,1jl,9k,1jl,34k,1jl,b,1jl,35f,31,c1,1jl,35a,7t,34b,1jl,9l,1jl,34h,1jl,g,1jl,1,1jl,35a,1jl,31,c2,359,7u,34a,1jl,9m,1jl,348,1jr,p,357,1jl,31,c2,359,7t,1jl,349,9o,347,1jm,x,1jl,354,1jl,32,c1,1jl,358,7t,349,1jl,9p,346,10,354,1jl,33,c1,359,7t,1jl,347,1jl,9q,343,13,1jl,33h,1jm,34n,35,c1,358,7v,1jl,344,1jl,9s,342,1jl,16,33f,1,34n,36,b8,335,s,356,1jl,7x,343,1jl,9q,1jl,343,1jl,17,33e,2,34m,1jl,36,c0,1jl,355,1jl,7y,1jl,33x,9w,1jl,343,19,33b,1jl,2,34n,1jl,36,c0,356,7z,33k,1jn,335,1jl,2,1jm,335,1jl,2,1jl,9x,33n,1q,338,1jl,3,1jl,34n,37,bz,1jl,34m,1jl,1,33l,80,1jl,1,1jl,33f,1jl,ac,1jm,33k,1q,1jl,338,4,1jl,336,1jl,34j,2f,1jl,s,bz,1jl,34n,1jl,4,33g,85,338,1jl,al,33g,1t,1jl,337,5,1jl,336,1,34j,2f,335,1jl,r,bz,34q,1jl,4,1jl,335,1jn,336,1jl,88,1jm,ao,1jl,33c,1jl,1w,336,4,337,1jl,1,1jl,34h,1jl,2g,336,q,by,1jl,34s,jc,1jp,23,1jl,337,2,1jl,34h,2h,1jl,337,1jl,n,by,34t,1jl,lp,34h,1jl,2h,1jl,339,m,bx,1jl,34t,1jl,li,1jn,335,1jl,1,1jl,335,1jm,34d,1jl,2j,1jl,338,1jl,l,bx,34u,lj,33a,1jl,3,1jl,34c,2l,1jl,337,1jl,l,bw,1jl,34u,lk,1jo,7,34b,2m,1jl,337,2,335,1jl,h,bw,34x,1jl,ls,1jl,34a,2n,337,1jl,1,1jm,h,bv,1jl,34x,1jl,lt,349,1jl,2o,336,1jl,1,1jm,h,bv,34y,1jl,lt,349,2p,1jl,336,1jm,335,1jl,g,bt,1jm,34y,lt,1jl,349,2q,1jl,339,g,bt,34z,lv,349,2q,1jl,339,g,bt,34y,1jl,lw,1jl,346,1jl,2r,33a,1jl,5,337,6,bt,1jl,34w,1jl,ly,340,1jp,2t,33c,1jn,338,6,bu,34w,m0,1jm,33j,1,33e,1jl,30,33j,6,bt,1jl,34u,1jl,m4,1jl,335,1jl,33d,1jm,33e,1jl,30,1jl,33j,6,bu,34q,1jm,md,1jl,338,4,1jm,33a,32,33j,7,bu,34m,1jm,mj,1jm,8,1jl,336,33,1jl,33i,8,bu,1jl,34c,1jm,n4,1jl,31,33l,8,bv,34d,q7,33h,c,bu,1jl,34d,mv,1jm,3a,1jm,33f,1jl,b,bt,1jl,34d,1jl,mv,336,e,336,2x,1jl,33d,c,bt,34e,mw,1jm,e,1jl,335,1jl,2y,1jl,33b,c,bs,1jl,34e,n0,1jl,c,336,2p,1jl,9,33a,d,bs,1jl,34e,1jl,my,1jm,c,1jl,2o,1jl,335,1jl,3,1jl,4,33a,e,bs,344,1jl,33e,mz,1jl,337,1jl,5,1jm,337,2n,1jl,337,3,335,1jl,2,1jl,339,1jl,e,bs,344,3,1jl,338,1jl,n1,1jl,33i,1jl,2m,338,1jm,337,1jm,339,1jl,f,bs,344,nb,33i,1jl,2m,33d,1,1jl,338,1jl,g,bt,337,1jl,33z,nb,33i,1jl,2k,1jl,33e,3,1jm,i,br,1jl,336,1jl,1,1jl,33z,nc,33h,1jl,2j,1jl,33f,n,br,337,1jl,2,1jl,33y,1jl,2,1jl,335,1jl,n6,1jl,33g,1jl,2j,33f,o,br,337,1jl,2,345,n6,1jl,33f,1jm,2j,33e,1jl,o,br,336,1jl,2,1jl,340,1jm,337,n7,33f,1jl,2j,33e,q,br,337,1jl,1,1jl,340,1jm,335,1jl,n8,1jl,33e,2i,1jl,33e,1jl,q,bq,1jl,337,2,342,1jl,nb,1jl,33b,1jl,335,2g,1jl,33f,1jl,r,bq,1jl,336,2,1jl,340,nf,1jl,339,1jl,2h,1jl,33f,t,d,1jn,b8,1jm,5,1jl,33z,nh,1jo,2h,1jl,33i,1jl,r,c,1jl,336,bc,1jl,335,2,340,pz,1jm,33h,1jm,335,1jl,r,d,1jn,bb,1jm,2,340,py,33i,1jl,w,f,1jl,ba,1jl,336,1jm,340,pw,1jl,33h,1jl,y,bp,1jl,344,pw,1jl,33i,z,bn,1jl,2,337,1jm,33z,pu,1jl,33k,z,bq,1jl,336,1jl,33w,1jl,2,1jl,pt,1jl,33k,1jl,z,bq,335,1jl,335,1jl,33u,pz,33l,10,bp,33y,pz,33l,1jl,10,bn,1jl,33y,1jl,py,1jl,33l,1jl,10,bn,1jl,33y,q0,1jl,33i,1jl,12,bm,1jl,33z,d8,1jm,cv,1jl,33c,14,bl,342,1jl,q3,1jl,1,1jl,337,1jm,15,bl,335,1jl,2,335,1jl,33x,1jl,bl,335,1jl,ef,336,1b,br,341,1jl,px,337,1b,bq,343,1jl,ra,bn,1jn,343,rb,bn,336,1jl,336,1jl,340,rb,bl,1jl,346,rc,bl,1jl,344,1jl,rd,bl,336,1jl,336,1jl,33x,1jl,f3,1jl,cb,bl,342,f4,336,1jm,c9,bl,1jl,340,f5,337,1jm,336,1jl,c5,bm,33z,1jl,f5,33b,c6,bl,1jl,338,1jl,33u,1jl,f5,336,1jl,337,c7,bm,1jl,337,1jl,33u,rj,bm,337,1jl,33t,1jl,rk,bm,336,1,33s,rn,bm,335,1jl,33s,q4,335,1jl,1i,bm,1jl,1,33r,1jl,q3,1jm,1j,bo,1jl,33r,ro,bn,337,2,33o,x,1jm,335,1jm,335,1jl,336,1jl,335,1jl,qf,bm,1jn,2,33p,1jl,w,1jl,338,1jl,33a,qf,bn,1jl,337,1jm,338,1jl,33j,u,1jl,335,1jl,337,1jl,339,1jl,qg,bo,336,1jl,335,1jl,33p,u,1jl,336,1,1jl,337,1jn,qh,bo,1jl,2,33n,1jl,1,1jn,qd,1jl,17,bp,1jl,1,1jl,339,1jm,33c,1jm,338,1jl,qe,1jl,17,bp,1jl,335,1jl,1,1jl,33c,1jl,336,1,1jl,33c,fq,1jl,bu,bq,1jl,336,1jn,338,1jm,336,1jl,1,33c,1jl,fq,336,1jl,bs,bt,336,1jl,33c,1jl,1,1jl,33d,rk,bs,1jl,33f,1jm,1,1jl,33d,rj,bu,1jl,338,1jl,337,1jm,335,1jl,33f,1jl,39,1jn,o5,bw,335,1jn,338,1jl,335,1jm,33g,1jl,37,1jl,338,1jl,o2,c0,1jm,337,1jl,33k,39,1jl,337,1jl,o0,c0,1jl,33u,1jl,2,1jn,31,336,1jl,lm,335,2c,c2,1jl,335,1jl,336,1jl,33n,2,335,1jn,32,1jm,nz,c4,1jl,336,1,33a,1jl,339,1,1jm,rd,c9,1jl,335,1jl,337,1jl,2,1jl,2,1jl,re,ce,1jl,335,1,1jl,335,rh,cg,1jn,rh,140,140,140,140,140,140,140,140,140,h2,1jl,mx,140,140,140,140,140,140,140,140,ew,1jl,336,1jl,p0,140,du,337,1jl,1,1jl,q0,dz,1jl,q0,140,di,1jo,qe,df,1jl,338,1jm,qe,dd,1jo,qj,d7,1jl,338,1jl,qn,d1,1jm,6,1jl,qq,d1,1jl,k,1jm,1,1jl,338,1jm,q4,dj,1jl,338,1jl,1,337,1jl,335,1jl,q4,d9,1jl,5,1jl,339,1jl,1,1jm,2,1jm,q7,d4,1jl,3,1jn,33e,1jl,335,1jl,qc,d1,1jl,336,1jl,3,33d,1jl,339,1jl,qc,cw,1jl,336,1jl,1,336,1jl,2,1jl,33e,2,1jl,335,1jl,336,1jl,qb,cv,339,1jo,33a,1jl,2,1jl,2,1jl,5,1jm,qc,cw,1jm,335,1jl,33d,qr,cv,1jl,33e,1jl,i8,1jm,8j,cv,1jl,33c,i1,1jl,336,1jl,7,335,1jl,8i,cn,1jl,335,1jl,4,1jl,33e,h4,1jm,u,338,8r,cn,1jm,2,1jm,33e,1jl,3,1jn,cj,1jp,33a,1jl,44,1jm,y,1jp,336,1jo,u,1jn,33a,1jl,7c,ck,1jl,335,3,1jl,33n,1jl,cf,1jl,33l,1jl,4h,337,1jl,b,1jm,2,1jl,33j,1jm,l,33h,1jl,1t,1js,339,1jl,5,1jm,4x,ck,1jl,3,1jl,33c,1jl,1,337,2,1jm,1,1jl,cd,1jl,33t,1jl,4l,1jn,5,1jm,33q,1jo,d,33k,1jn,14,1jl,336,1jn,c,33m,1jm,33b,1jl,338,1jl,2p,335,1jl,1x,cf,1jl,335,1jl,4,33e,1jl,3,1jl,335,cb,1jm,5,1jl,33v,1jl,33,335,1jl,3,1jm,f,1jl,33g,1jm,34n,1jl,7,1jl,33p,v,1jm,336,1jn,33b,1jl,a,348,1jm,2k,1jl,1v,cd,1jl,336,1jm,335,1jl,1,1jl,33b,1jl,337,cg,1jo,4,1jl,33s,37,1jl,336,1,1jl,2,1jm,368,1jl,g,1jn,5,1jl,33p,1jl,7,1jl,34j,1jl,2,1jm,335,1jl,24,1jm,1u,cc,1jl,338,1jl,337,1jl,33b,cl,33b,1jl,33q,1jm,33b,1jm,2t,1jl,36h,1jr,33j,1jo,35q,1jl,3x,cb,1jl,338,1jm,33c,1jn,cc,338,1jl,5,1jl,348,1jo,336,1jm,2i,1jl,36h,1jm,36g,28,1jl,335,1o,cb,1jl,336,1jm,1,336,1jm,339,1jl,ca,1jn,339,1jo,1,34y,1jn,1t,1jm,39z,2,1jm,337,1jl,21,1jm,1o,ch,1jn,33a,c6,1jn,35w,16,1jm,3af,1jm,3o,cj,1jl,33b,1jm,bx,1jl,364,10,1jl,3ao,3o,ck,33c,4,1jn,335,1jl,bl,1jm,368,y,3as,1jq,33c,1jl,a,336,2v,cj,1jl,33c,1jn,336,1jl,a,1jl,af,1jm,335,1jm,p,1jm,36b,1jl,x,1jl,3b7,1,1jo,5,337,1jl,2t,c0,1jm,339,1jl,a,1jl,33k,9,1jm,ac,1jl,33a,m,1jl,36e,1jl,x,3bo,1jm,2q,bz,33d,b,1jl,33j,2,1jl,335,1jl,ai,33d,k,36f,1jl,u,1jl,3by,1jl,2,1jm,2f,bw,1jo,33d,1jl,3,1jl,33r,1jl,337,ai,33d,1jl,h,1jl,36e,1jl,q,1jn,3c9,1jm,2a,bn,1jl,8,1jl,337,1jl,33e,2,1jl,33s,1jl,336,8m,1jo,1s,1jl,33j,1jl,1,1jm,6,1jl,36f,q,1jl,3cg,1jl,27,bk,1jl,339,1jl,9,33f,1jl,2,33t,3,1jm,8i,338,1jl,1s,33q,1jl,2,36g,1jl,f,1jl,3cs,27,bk,1jl,338,1jl,b,33f,2,1jl,33t,1jl,6y,1jl,336,u,1jm,c,1jl,336,b,335,1jm,8,1jl,s,1jl,336,g,1jo,373,1jl,k,3cw,1jl,24,c0,1jl,335,1jl,2,1jl,33b,1jl,1,1jl,33r,1jn,64,1jn,9,1jl,336,1jl,e,1jl,6,1jm,3,336,1jl,a,1jl,336,1jn,338,1jl,9,1jl,33l,1jm,4,338,8,1jl,337,1jl,5,335,1jl,7,337,1jl,9,1jl,37j,1jl,8,1jl,335,2,1jl,3cx,1jl,3,1jl,336,1jl,1w,bn,1jl,335,1,337,1jl,9,33f,1jl,1,1jl,33t,2,336,1jl,60,1jm,8,1jl,337,1jl,k,1jl,335,1jl,5,1jn,33q,1jm,2,1jl,33w,1jl,7,1jl,339,3,1jl,338,e,1jm,37n,a,3d2,1jl,2,33m,1jm,1g,bi,1jl,33d,1jl,a,1jl,33f,2,33u,1,1jm,5k,1jm,8,1jl,33d,9,1jl,337,1jl,h,1jm,35k,1jo,4,1jm,37r,1jl,9,1jl,3d4,1jm,33q,1jl,1c,bi,338,1jn,7,1jl,33m,2,1jl,33u,1jm,5k,1jl,338,1jl,5,33b,1jl,9,336,1jl,335,1jl,c,1jm,3am,1jl,9,1jl,3du,1jm,1a,bq,1jl,335,1jm,33p,2,1jl,33u,5e,1jl,337,1jm,1,33b,1jl,4,33v,1jl,3,1jl,3ao,1jl,b,3e0,1jl,3,1jl,12,bm,1jl,33w,1jl,2,33u,1jl,5e,1jl,34d,1jm,3ao,1jl,c,1jl,3e6,11,8n,1jo,339,1,1jn,337,1jn,1,1jl,337,1jl,2a,1jl,33e,1jl,2,1jl,33i,1jl,3,1jl,33s,5i,1jm,3bu,1jl,7,1jm,2,3e9,1jl,10,8m,1jl,33n,1jl,338,1jl,336,2a,1jn,336,1jl,6,1jl,33h,1jl,5,33t,1jl,5a,336,5,3bv,4,1jm,3,1jl,3e8,1jl,13,8u,1jn,33l,3,1jl,2d,1jl,33k,1jl,6,1jl,33t,1jl,4w,1jl,g,1jn,3bv,1jl,3,1jo,3ec,1jl,12,8j,1jn,g,1ju,3,335,1jl,335,1jl,a,1jl,337,6,1jn,1q,1jl,33g,1jm,7,1jl,33s,1jm,335,4v,1jl,336,c,1jl,3c0,3,1jl,3ed,1jm,335,13,8b,1jl,6,1jl,338,1jl,2,1jn,q,1jm,9,337,2,1jl,33b,1jl,t,1jl,j,1jl,338,1jl,o,1jl,33y,1jm,53,3c5,4,3ef,1jl,14,8b,1jl,336,5,33r,1jm,6,1jo,3,1jo,336,1jn,336,1jl,1,1jl,33b,1jp,5,1jl,i,1jl,1,1jl,338,1jm,b,1jl,33b,1jl,336,e,1jn,345,1jl,4v,1jl,3ca,1jl,2,1jl,3e4,1jl,33d,1jl,16,5u,33b,1jl,2i,1jq,34x,1jl,f,33e,5,1jn,3,1jl,339,1jn,3,1jo,349,1jl,1,1jn,4w,1jl,3nj,1jl,7,1jm,14,5u,1jl,33c,2,1jl,5,1jl,336,1jo,22,1jl,338,1jn,5,1jl,34v,1jo,6,33m,3,1jn,338,1jm,34k,4f,1jl,335,f,1jl,3n9,1jm,337,1jo,a,1jm,14,5y,1jl,33d,2,1jl,33g,2,337,1jl,7,1jm,335,1jl,5,1jn,18,1jl,37r,1jl,4e,1jl,336,h,3n9,1,336,1jl,1k,61,1jl,33b,3,33d,1jl,2,1jl,335,1jl,7,1jl,337,6,33a,7,1jn,11,1jl,37m,4c,1jl,339,l,1jl,3n4,1o,58,1jl,335,1jm,338,1jl,a,338,1jl,c,1jl,3,1jl,33b,8,1jl,338,1jv,33a,1jl,6,33a,z,1jl,37m,4f,336,1jl,b,3nf,1jl,1m,4y,1jn,b,1jo,c,1jl,336,1jw,e,1jp,33r,1jl,7,33a,1jl,10,1jl,2,1jl,37c,1jn,4t,1jl,3n7,1jl,1,1jl,336,1jm,336,1jl,1m,4u,1jl,35l,1jo,33e,1jl,13,1jl,378,1jl,1,337,1jl,4u,3n8,4,1jl,1s,4h,1jn,367,1ju,d,1jm,33h,1jl,8,1jl,374,1jl,4x,3n9,1jl,1x,4d,1jm,3bo,4x,1jl,3n6,1jm,1z,3r,1jl,337,4,1jm,33c,1jm,3bp,1jl,4i,1js,3ni,1jm,335,1w,3r,1jl,3c2,1jm,4c,1jm,3o1,1jl,1w,3h,1jl,336,1jn,336,1,1jl,3bv,1jp,4a,1jn,3o7,1x,3d,1jm,3c0,1jm,4d,1jm,3of,1jl,1w,38,1jo,2,1jp,1,1jn,336,1jl,3bm,1jl,4d,1jl,3ok,1x,38,1jl,338,1jm,337,1jl,4,1jl,337,1jl,1,3ar,1jl,51,1jm,3om,1jl,1x,2f,336,1jq,339,1jp,a,1jl,1,1jl,339,1jm,335,1jl,9,1jl,3at,1jl,4t,1jm,3ov,1jl,c,1jl,335,1g,2f,33n,1jq,335,1jq,2,1jo,33d,1jn,3aw,1jp,4h,1jl,3p2,1jl,a,1jl,33c,1jn,17,2e,33z,1jm,3,1jm,3bk,1jl,49,3p5,a,33f,1jm,16,2e,3bq,1jq,33t,1jl,2p,1jn,33e,1jn,11,1jl,3pa,1jl,8,1jm,1g,2g,1jl,3bc,1jm,33j,1jm,a,1jn,33b,1jl,2p,1jl,33o,1jl,x,3pc,1jl,2,1jl,335,1jl,1,336,1jn,336,1d,2r,1jm,3b2,1jm,33p,1jl,10,1jm,338,1v,1jl,33s,u,1jl,3pm,1jl,1h,1v,1jn,o,1jl,3b7,1jl,5,1jm,33k,w,1jl,33c,1jl,1v,33t,1jl,t,1jl,3pp,1jl,1f,1r,1jm,33c,1jl,m,1jm,3b7,1jm,5,1jn,336,1jo,v,1jm,33d,1jm,1x,33w,t,1jm,3p2,1jl,1,1jl,335,1jn,1u,1r,33i,1jl,o,1jo,3b4,1jl,12,1jl,33e,1jm,2,1jm,1v,1jl,33x,q,1jn,338,1jn,3os,1jl,2,1jm,20,1r,33m,1jl,u,1jm,3ay,2,33l,1jl,h,33d,1jl,3,339,1jl,1t,1jl,33y,p,1jw,e,3oc,25,1u,1jn,33i,1jl,y,1jn,3bb,h,1jl,33b,1jl,6,1jl,33b,1jl,1n,1jl,33z,1jl,14,1jl,335,1jo,1,1jm,1,1jl,3o9,1jl,26,25,1jr,d,1jn,336,1jm,m,1jl,3b3,1jl,10,1jl,33a,g,1jl,33a,w,1jm,341,18,1jl,33b,1jm,h,1jp,3nm,1jl,25,2u,1jn,d,1jl,3bc,1jl,11,1jl,335,1jm,g,33d,1jl,n,348,1jl,1i,1jl,3o6,1jm,26,39,1jl,3bf,1jl,z,33w,1jl,m,343,1jo,1c,1jo,3o8,1js,25,3b,1jo,3bb,1jl,e,1jm,337,1jl,i,1jm,33q,l,1jl,33r,1jo,1c,1jl,3ow,1jl,24,3c,1jq,3bu,1jm,q,1jm,33d,1jm,l,1k3,16,1jp,5,1jm,3p0,25,2k,1jm,3cy,1jm,2x,1jm,3pi,25,1s,33e,1jm,g,1jl,3d6,1jn,2m,1jl,3pm,1jm,23,20,1jq,m,1jm,3dd,1jl,26,1jl,3pt,1jl,1z,2c,1jn,e,1jl,3d5,1jl,1h,1ju,335,1jm,3,1jm,d,1jl,3pz,1w,2f,1jm,d,1jm,3cx,h,1jo,q,1jl,33z,a,3q4,1jl,1t,2y,1jl,3dc,1jm,k,1jo,341,1jl,2,1jo,3q5,1jm,1,1jn,338,1jl,1n,2v,1jm,3d9,n,1jm,3rt,1jm,1i,n,1jl,33e,1jm,t,339,1jm,q,1jl,3dh,1jl,1,1jl,e,1jl,3s3,1jl,2,1jl,1b,r,1jn,33i,1jy,8,1jm,338,1jm,f,1jl,3dt,1jl,9,1jl,3sc,1jl,19,z,1jn,33r,1jn,339,1jm,6,1jo,4,1jo,3dv,1jr,3sk,1jq,z,19,1jl,451,1jm,r,1d,1jx,44v,1jn,g,1p,1jl,45a,1jm,2,33j,1jl,2,1jo,11,1jl,45g,34d,1jn,h,1jq,455,350,1jt,a,1jn,44m,35n,1jm,44j,474,474,474,474,474,474,474,474,474,474,474,474,474,474,474,474,474,474,474"};
+</script>
+<script>
+/* BENTENG 2.0.15 — Laluan: ships keep to the sea, land units keep to land, aircraft fly straight.
+   One coarse world grid (seagrid-data.js, 0.25 deg). A* runs once when a path is set, never per frame;
+   results are cached by grid cell pair. */
+(function () {
+  "use strict";
+  var SG = window.__BENTENG_SEAGRID;
+  if (!SG) return;
+  var RES = SG.res, W = SG.w, H = SG.h, grid = null;
+  function decode() {
+    if (grid) return grid;
+    grid = new Uint8Array(W * H);
+    var parts = SG.runs.split(","), k = 0;
+    for (var i = 0; i < parts.length; i++) {
+      var n = parseInt(parts[i], 36), v = (n / 2000) | 0, len = n - v * 2000;
+      grid.fill(v, k, k + len); k += len;
+    }
+    SG.runs = null;
+    /* polar ice: closed to everything (also stops cheap near-pole shortcuts on the grid) */
+    for (var r = 0; r < H; r++) {
+      var la = 90 - (r + 0.5) * RES;
+      if (la > 72 || la < -62) grid.fill(3, r * W, (r + 1) * W);
+    }
+    return grid;
+  }
+  function rowOf(lat) { var r = Math.floor((90 - lat) / RES); return r < 0 ? 0 : r >= H ? H - 1 : r; }
+  function colOf(lon) { var c = Math.floor((lon + 180) / RES) % W; return c < 0 ? c + W : c; }
+  function ok(v, mode) { return mode === "sea" ? v <= 1 : (v === 1 || v === 2); }
+  function cellOk(r, c, mode) { c = ((c % W) + W) % W; return ok(grid[r * W + c], mode); }
+  function cellLat(r) { return 90 - (r + 0.5) * RES; }
+  function cellLon(c) { return -180 + (c + 0.5) * RES; }
+  /* connected regions per mode, labelled once (flood fill) */
+  var comps = {};
+  function compOf(mode) {
+    if (comps[mode]) return comps[mode];
+    var N = W * H, lab = new Int32Array(N), q = new Int32Array(N), id = 0;
+    for (var s0 = 0; s0 < N; s0++) {
+      if (lab[s0] || !ok(grid[s0], mode)) continue;
+      id++; var qh = 0, qt = 0; q[qt++] = s0; lab[s0] = id;
+      while (qh < qt) {
+        var cur = q[qh++], cr = (cur / W) | 0, cc = cur - cr * W;
+        for (var dr = -1; dr <= 1; dr++) {
+          var nr = cr + dr; if (nr < 0 || nr >= H) continue;
+          for (var dc = -1; dc <= 1; dc++) {
+            if (!dr && !dc) continue;
+            var nc = cc + dc; if (nc < 0) nc += W; else if (nc >= W) nc -= W;
+            var ni = nr * W + nc;
+            if (lab[ni] || !ok(grid[ni], mode)) continue;
+            if (dr && dc && !ok(grid[cr * W + nc], mode) && !ok(grid[nr * W + cc], mode)) continue;
+            lab[ni] = id; q[qt++] = ni;
+          }
+        }
+      }
+    }
+    comps[mode] = lab;
+    return lab;
+  }
+  /* nearest passable cell in a growing square ring (optionally inside one region) */
+  function snap(r, c, mode, maxR, want) {
+    var lab = want ? compOf(mode) : null;
+    function good(rr, cc) { if (!cellOk(rr, cc, mode)) return false; if (!lab) return true; cc = ((cc % W) + W) % W; return lab[rr * W + cc] === want; }
+    if (good(r, c)) return [r, c];
+    for (var d = 1; d <= maxR; d++) {
+      var best = null, bd = 1e9;
+      for (var dr = -d; dr <= d; dr++) for (var dc = -d; dc <= d; dc++) {
+        if (Math.abs(dr) !== d && Math.abs(dc) !== d) continue;
+        var rr = r + dr; if (rr < 0 || rr >= H) continue;
+        if (good(rr, c + dc)) { var q = dr * dr + dc * dc; if (q < bd) { bd = q; best = [rr, c + dc]; } }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+  /* straight line test on the grid in continuous lon (may run past 180) */
+  function clear(lat1, lon1, lat2, lon2, mode) {
+    var dl = lat2 - lat1, dn = lon2 - lon1;
+    var n = Math.ceil(Math.max(Math.abs(dl), Math.abs(dn)) / (RES * 0.5)) + 1;
+    for (var i = 1; i < n; i++) {
+      var t = i / n;
+      if (!ok(grid[rowOf(lat1 + dl * t) * W + colOf(lon1 + dn * t)], mode)) return false;
+    }
+    return true;
+  }
+  /* binary heap on parallel arrays */
+  var hN = [], hF = [];
+  function hPush(n, f) {
+    var i = hN.length; hN.push(n); hF.push(f);
+    while (i > 0) { var p = (i - 1) >> 1; if (hF[p] <= f) break; hN[i] = hN[p]; hF[i] = hF[p]; i = p; }
+    hN[i] = n; hF[i] = f;
+  }
+  function hPop() {
+    var top = hN[0], ln = hN.pop(), lf = hF.pop(), sz = hN.length;
+    if (sz) {
+      var i = 0;
+      while (true) {
+        var l = 2 * i + 1, r = l + 1, m = i, mf = lf;
+        if (l < sz && hF[l] < mf) { m = l; mf = hF[l]; }
+        if (r < sz && hF[r] < mf) { m = r; mf = hF[r]; }
+        if (m === i) break;
+        hN[i] = hN[m]; hF[i] = hF[m]; i = m;
+      }
+      hN[i] = ln; hF[i] = lf;
+    }
+    return top;
+  }
+  var gScore = null, came = null, stamp = null, shut = null, run = 0, COSR = null;
+  /* Resumable A*: one search at a time, run in short slices so a long route never stalls a frame. */
+  function astarJob(r1, c1, r2, c2, mode, limit) {
+    var N = W * H;
+    if (!gScore) {
+      gScore = new Float32Array(N); came = new Int32Array(N); stamp = new Uint16Array(N); shut = new Uint16Array(N);
+      COSR = new Float32Array(H);
+      for (var y = 0; y < H; y++) COSR[y] = Math.max(0.05, Math.cos(cellLat(y) * Math.PI / 180));
+    }
+    run = (run + 1) & 0xffff; if (!run) { stamp.fill(0); shut.fill(0); run = 1; }
+    hN.length = 0; hF.length = 0;
+    var myRun = run, s = r1 * W + c1, goal = r2 * W + c2, exp = 0;
+    function h(r, c) {
+      var dc = Math.abs(c - c2); if (dc > W / 2) dc = W - dc;
+      var cs = (COSR[r] + COSR[r2]) * 0.5;
+      var dx = dc * cs, dy = Math.abs(r - r2);
+      return (Math.max(dx, dy) + 0.4142 * Math.min(dx, dy)) * 1.5;
+    }
+    stamp[s] = run; gScore[s] = 0; came[s] = -1; hPush(s, h(r1, c1));
+    return function step(budget) {
+      if (run !== myRun) return { done: true, cells: null };
+      var n = 0;
+      while (hN.length) {
+        var cur = hPop();
+        if (cur === goal) { hN.length = 0; hF.length = 0; break; }
+        if (shut[cur] === run) continue;
+        shut[cur] = run;
+        if (++exp > limit) return { done: true, cells: null };
+        var cr = (cur / W) | 0, cc = cur - cr * W, g0 = gScore[cur];
+        for (var dr = -1; dr <= 1; dr++) {
+          var nr = cr + dr; if (nr < 0 || nr >= H) continue;
+          for (var dc = -1; dc <= 1; dc++) {
+            if (!dr && !dc) continue;
+            var nc = cc + dc; if (nc < 0) nc += W; else if (nc >= W) nc -= W;
+            var ni = nr * W + nc;
+            if (!ok(grid[ni], mode)) continue;
+            if (dr && dc && (!ok(grid[cr * W + nc], mode) && !ok(grid[nr * W + cc], mode))) continue;
+            var cs = (COSR[cr] + COSR[nr]) * 0.5;
+            var stp = dr && dc ? Math.sqrt(cs * cs + 1) : (dc ? cs : 1);
+            if (mode === "sea" && grid[ni] === 1) stp *= 1.25; /* keep a little off the coast */
+            var ng = g0 + stp;
+            if (stamp[ni] !== run || ng < gScore[ni]) {
+              stamp[ni] = run; gScore[ni] = ng; came[ni] = cur;
+              hPush(ni, ng + h(nr, nc));
+            }
+          }
+        }
+        if (++n >= budget) return { done: false };
+      }
+      if (stamp[goal] !== run) return { done: true, cells: null };
+      var out = [], k = goal;
+      while (k !== -1) { out.push(k); k = came[k]; }
+      out.reverse();
+      return { done: true, cells: out };
+    };
+  }
+  function toLatLngs(cells, lon0) {
+    var pts = [], prevLon = lon0;
+    for (var i = 0; i < cells.length; i++) {
+      var r = (cells[i] / W) | 0, c = cells[i] - r * W, lon = cellLon(c);
+      while (lon - prevLon > 180) lon -= 360;
+      while (prevLon - lon > 180) lon += 360;
+      pts.push([cellLat(r), lon]); prevLon = lon;
+    }
+    return pts;
+  }
+  /* drop corners that a straight line can skip, then round the remaining corners once */
+  function pull(pts, mode) {
+    if (pts.length < 3) return pts;
+    var out = [pts[0]], i = 0;
+    while (i < pts.length - 1) {
+      var j = Math.min(pts.length - 1, i + 160);
+      while (j > i + 1 && !clear(pts[i][0], pts[i][1], pts[j][0], pts[j][1], mode)) j--;
+      out.push(pts[j]); i = j;
+    }
+    return out;
+  }
+  function smooth(pts, mode) {
+    if (pts.length < 3) return pts;
+    var out = [pts[0]];
+    for (var i = 1; i < pts.length - 1; i++) {
+      var a = pts[i - 1], b = pts[i], c = pts[i + 1];
+      var p = [b[0] * 0.7 + a[0] * 0.3, b[1] * 0.7 + a[1] * 0.3], q = [b[0] * 0.7 + c[0] * 0.3, b[1] * 0.7 + c[1] * 0.3];
+      var prev = out[out.length - 1];
+      if (clear(prev[0], prev[1], p[0], p[1], mode) && clear(p[0], p[1], q[0], q[1], mode)) { out.push(p, q); }
+      else out.push(b);
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+  }
+  var cache = {}, cacheKeys = [], queue = [], busy = false, SLICE = 12000;
+  function putCache(key, res) {
+    if (!(key in cache)) cacheKeys.push(key);
+    cache[key] = res;
+    if (cacheKeys.length > 400) delete cache[cacheKeys.shift()];
+  }
+  function ends(r1, c1, r2, c2, mode) {
+    var lab = compOf(mode), s = null, g = null;
+    if (mode === "sea") {
+      /* both ends join the world ocean unless they already share a smaller sea */
+      var s1 = snap(r1, c1, mode, 24), g1 = snap(r2, c2, mode, 24);
+      var cs1 = s1 && lab[s1[0] * W + (((s1[1] % W) + W) % W)], cg1 = g1 && lab[g1[0] * W + (((g1[1] % W) + W) % W)];
+      if (s1 && g1 && cs1 === cg1) { s = s1; g = g1; }
+      else {
+        var ocean = lab[rowOf(0) * W + colOf(-150)];
+        s = snap(r1, c1, mode, 40, ocean); g = snap(r2, c2, mode, 40, ocean);
+      }
+    } else {
+      s = snap(r1, c1, mode, 24); g = snap(r2, c2, mode, 24);
+      if (s && g && lab[s[0] * W + (((s[1] % W) + W) % W)] !== lab[g[0] * W + (((g[1] % W) + W) % W)]) s = null;
+    }
+    if (!s || !g) return null;
+    s[1] = ((s[1] % W) + W) % W; g[1] = ((g[1] % W) + W) % W;
+    return [s, g];
+  }
+  function pump() {
+    if (busy || !queue.length) return;
+    busy = true;
+    var job = queue[0];
+    if (job.key in cache) { queue.shift(); finish(job, cache[job.key]); busy = false; setTimeout(pump, 0); return; }
+    var e = ends(job.r1, job.c1, job.r2, job.c2, job.mode);
+    if (!e) { queue.shift(); putCache(job.key, null); finish(job, null); busy = false; setTimeout(pump, 0); return; }
+    var step = astarJob(e[0][0], e[0][1], e[1][0], e[1][1], job.mode, job.mode === "sea" ? 900000 : 250000);
+    (function tick() {
+      var r = step(SLICE);
+      if (!r.done) { setTimeout(tick, 16); return; }
+      var res = r.cells ? smooth(pull(toLatLngs(r.cells, job.lon1), job.mode), job.mode) : null;
+      putCache(job.key, res);
+      queue.shift();
+      finish(job, res);
+      busy = false;
+      setTimeout(pump, 0);
+    })();
+  }
+  function finish(job, res) {
+    for (var i = 0; i < job.cbs.length; i++) {
+      var w = job.cbs[i];
+      try { w.cb(res ? rebase(res, w.a, w.b, w.c, w.d) : null); } catch (e) {}
+    }
+  }
+  /* Returns the path at once when it is cached (or null when known unreachable); otherwise returns
+     undefined and calls cb later. */
+  function route(lat1, lon1, lat2, lon2, mode, cb) {
+    decode();
+    var r1 = rowOf(lat1), c1 = colOf(lon1), r2 = rowOf(lat2), c2 = colOf(lon2);
+    var key = mode + r1 + "_" + c1 + "_" + r2 + "_" + c2;
+    if (key in cache) { var hit = cache[key]; return hit ? rebase(hit, lat1, lon1, lat2, lon2) : null; }
+    var w = { a: lat1, b: lon1, c: lat2, d: lon2, cb: cb || function () {} };
+    for (var i = 0; i < queue.length; i++) if (queue[i].key === key) { queue[i].cbs.push(w); return undefined; }
+    queue.push({ key: key, r1: r1, c1: c1, r2: r2, c2: c2, mode: mode, lon1: lon1, cbs: [w] });
+    setTimeout(pump, 0);
+    return undefined;
+  }
+  /* exact start / end around the cached grid path, longitudes kept continuous */
+  function rebase(pts, lat1, lon1, lat2, lon2) {
+    var out = [[lat1, lon1]], shift = 0;
+    var f = pts[0][1];
+    while (f + shift - lon1 > 180) shift -= 360;
+    while (lon1 - (f + shift) > 180) shift += 360;
+    for (var i = 0; i < pts.length; i++) out.push([pts[i][0], pts[i][1] + shift]);
+    var last = out[out.length - 1][1], e = lon2;
+    while (e - last > 180) e -= 360;
+    while (last - e > 180) e += 360;
+    out.push([lat2, e]);
+    return out;
+  }
+  function modeOf(t) {
+    if (!t || t.stationary) return null;
+    if (t.kind === "air" || t.kind === "missile") return null;
+    if (t.sea || t.kind === "sea") return "sea";
+    if (t.road || t.kind === "land" || t.kind === "ground") return "land";
+    return null;
+  }
+  /* Called from the movement step. Cheap unless the path object is new. */
+  var RP = new WeakMap(), WAIT = new WeakMap();
+  function fixPath(u, t) {
+    var p = u.path;
+    if (!p || p.length < 2 || RP.get(u) === p) return;
+    RP.set(u, p);
+    var mode = modeOf(t);
+    if (!mode) return;
+    if (mode === "land" && p.length > 2 && !u.pathFallback) return; /* real road route */
+    decode();
+    var end = p[p.length - 1];
+    if (!isFinite(end[0]) || !isFinite(end[1])) return;
+    var sLat = u.lat, sLon = u.lon;
+    var needs = false;
+    var prev = [sLat, sLon];
+    var from = Math.max(1, segIndex(p, u.traveled || 0));
+    for (var i = from; i < p.length; i++) {
+      if (!clear(prev[0], prev[1], p[i][0], p[i][1], mode)) { needs = true; break; }
+      prev = p[i];
+    }
+    if (!needs) return;
+    var orig = p, chase = u.mission === "intercept";
+    function apply(np) {
+      WAIT.delete(u);
+      if (!np || np.length < 2 || u.path !== orig || u.hp <= 0) return;
+      np[0] = [u.lat, u.lon];
+      u.path = np; RP.set(u, np); u.traveled = 0;
+      u.pathSpd = null; u.pathBridge = null;
+    }
+    var np = route(sLat, sLon, end[0], end[1], mode, chase ? null : apply);
+    if (np === undefined) { if (!chase) WAIT.set(u, 1); return; }
+    apply(np);
+  }
+  /* movement step: returns true while the unit waits for its route */
+  function step(u, t) {
+    if (RP.get(u) !== u.path) { try { fixPath(u, t); } catch (e) { RP.set(u, u.path); WAIT.delete(u); } }
+    return WAIT.has(u);
+  }
+  function mark(u) { if (u && u.path) RP.set(u, u.path); }
+  function segIndex(p, trav) {
+    var acc = 0, C = window.__BENTENG_CORE;
+    for (var i = 1; i < p.length; i++) {
+      acc += C && C.haversine ? C.haversine(p[i - 1][0], p[i - 1][1], p[i][0], p[i][1]) : 0;
+      if (acc >= trav) return i;
+    }
+    return p.length - 1;
+  }
+  function warm() { try { decode(); compOf("sea"); compOf("land"); } catch (e) {} }
+  setTimeout(function () { (window.requestIdleCallback || function (f) { setTimeout(f, 1); })(warm); }, 2500);
+  window.__BENTENG_LALUAN = {
+    route: route, fixPath: fixPath, step: step, mark: mark, clear: function (a, b, c, d, m) { decode(); return clear(a, b, c, d, m); },
+    cell: function (lat, lon) { decode(); return grid[rowOf(lat) * W + colOf(lon)]; }
+  };
 })();
 </script>
 <script>
