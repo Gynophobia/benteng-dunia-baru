@@ -2770,6 +2770,49 @@ html.perf .leaflet-container { will-change: auto; }
 .kp-opts { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .kp-opt { min-height: 46px; text-align: left; white-space: normal; }
 .kp-opt.locked { opacity: .45; }
+
+/* ===== v2.0.9 foreign map icons: color by relationship, shape + country code, CSS only ===== */
+.tone-player { --tone: var(--player, #6fcf9f); }
+.tone-ally { --tone: #5aa8e8; }
+.tone-neutral { --tone: #d5dbe0; }
+.tone-tense { --tone: #e08a3c; }
+.tone-enemy { --tone: #e05a52; }
+.ux.tone-tense { --tone: #e08a3c; }
+.ux.tone-player { --tone: var(--player, #6fcf9f); }
+.bld-mark, .crit-mark, .poi2, .poi-mark, .city-pin { color: var(--tone, var(--player, #6fcf9f)); position: relative; }
+.bld-mark .bld-ico, .crit-mark .bld-ico {
+  width: 18px; height: 18px; display: flex; align-items: center; justify-content: center;
+  background: var(--panel-solid, #1a1d1d); border: 1.5px solid var(--tone, var(--gold, #d4b15a));
+  border-radius: 50%; color: var(--tone, var(--gold, #d4b15a)); box-sizing: border-box;
+}
+.bld-mark.tone-player .bld-ico, .crit-mark.tone-player .bld-ico { border-color: var(--player, #6fcf9f); color: var(--player, #6fcf9f); }
+.poi2-dot { color: var(--tone, #d9c48e); border-color: color-mix(in srgb, var(--tone, #fff) 55%, transparent); }
+.poi2.tone-player .poi2-dot { color: var(--player, #6fcf9f); border-color: var(--player, #6fcf9f); }
+/* Foreign: diamond frame (circle stays for the player) */
+.bld-mark:not(.tone-player) .bld-ico,
+.crit-mark:not(.tone-player) .bld-ico,
+.poi2:not(.tone-player) .poi2-dot,
+.poi-mark:not(.tone-player) .unit-ico {
+  border-radius: 2px;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.city-pin:not(.tone-player) .city-dot { border-radius: 1px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+/* Tiny country-code badge (attr, no extra DOM) */
+.bld-mark[data-cc]::after, .crit-mark[data-cc]::after, .poi2[data-cc]::after, .poi-mark[data-cc]::after,
+.city-pin[data-cc]::after, .ux[data-cc]::after {
+  content: attr(data-cc);
+  position: absolute; right: -4px; bottom: -3px; z-index: 2;
+  min-width: 11px; height: 8px; padding: 0 2px;
+  font: 700 6.5px/8px var(--font-ui, sans-serif);
+  letter-spacing: 0.02em; text-align: center;
+  color: #111; background: var(--tone, #d5dbe0);
+  border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.45);
+  pointer-events: none;
+}
+.ux[data-cc]::after { right: 6px; bottom: 4px; }
+.crit-mark.hurt .bld-ico { border-color: #e08a3c; }
+.crit-mark.down { --tone: #e5484d; }
+.bld-mark.mine { /* player already tone-player */ }
 </style>
 </head>
 <body>
@@ -2860,7 +2903,6 @@ html.perf .leaflet-container { will-change: auto; }
         <button class="btn" id="btn-continue" data-i18n="title.continue">Teruskan</button>
         <button class="btn" id="btn-how" data-i18n="title.how">Cara Bermain</button>
       </div>
-      <p class="hint" style="text-align:center" data-i18n="title.credit">Peta © OpenStreetMap · Permainan asal, bukan milik mana-mana jenama komersial</p>
     </div>
   </div>
 
@@ -2935,7 +2977,7 @@ html.perf .leaflet-container { will-change: auto; }
           <p class="hint" id="menu-voice-status"></p>
         </div>
         <p class="hint" id="menu-credits" data-i18n="menu.credits">© Penyumbang OpenStreetMap, Natural Earth, Leaflet</p>
-        <p class="hint" id="menu-version" style="text-align:center;opacity:.7">v2.0.8</p>
+        <p class="hint" id="menu-version" style="text-align:center;opacity:.7">v2.0.9</p>
       </div>
     </div>
   </div>
@@ -3546,16 +3588,33 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     return map[type] || type;
   }
 
-  function factionTone(u) {
+  var ISO2 = { malaysia:"MY", indonesia:"ID", thailand:"TH", vietnam:"VN", philippines:"PH", singapore:"SG", china:"CN", india:"IN", australia:"AU", japan:"JP", usa:"US", russia:"RU", uk:"GB", france:"FR", germany:"DE", brazil:"BR", egypt:"EG", turkey:"TR", "south-africa":"ZA", "south-korea":"KR", pakistan:"PK", iran:"IR", saudi:"SA", bangladesh:"BD", myanmar:"MM", cambodia:"KH", laos:"LA", brunei:"BN", taiwan:"TW", "north-korea":"KP" };
+  function natCode(nid) {
+    if (!nid) return "";
+    if (ISO2[nid]) return ISO2[nid];
+    var iso = window.WORLDDATA && window.WORLDDATA.isoOf && window.WORLDDATA.isoOf[nid];
+    return iso ? String(iso).slice(0, 2) : String(nid).slice(0, 2).toUpperCase();
+  }
+  /* v2.0.9: relationship tone for any nation's map icons. player = teal, ally = blue, tense = orange, enemy = red, else grey. */
+  function relTone(nid) {
     var C = window.__BENTENG_CORE;
     var st = C && C.getStateRef && C.getStateRef();
-    if (!st || !u) return "player";
-    if (u.owner === st.player) return "player";
+    if (!st) return "player";
+    if (!nid) return "neutral";
+    if (nid === st.player) return "player";
     var f = st.factions && st.factions[st.player];
-    var tr = f && f.treaties && f.treaties[u.owner];
+    var tr = f && f.treaties && f.treaties[nid];
     if (tr === "perang") return "enemy";
-    if (tr === "pakatan" || tr === "allied" || tr === "alliance") return "ally";
+    if (tr === "pakatan" || tr === "allied" || tr === "alliance" || tr === "union" || tr === "naungan") return "ally";
+    if (tr === "sekatan") return "tense";
+    var r = f && f.relations && f.relations[nid];
+    if (typeof r === "number" && r <= -30) return "tense";
     return "neutral";
+  }
+  function factionTone(u) { return relTone(u && u.owner); }
+  function toneBits(nid) {
+    var t = relTone(nid);
+    return { t: t, cls: "tone-" + t, cc: t === "player" ? "" : (' data-cc="' + natCode(nid) + '"') };
   }
   function escHtml(s) {
     return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
@@ -3591,6 +3650,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     if (typeof withLabel !== "object") opts.size = size;
     var show = opts.label !== false && opts.label !== undefined && opts.label !== null ? !!opts.label : false;
     var tone = factionTone(u);
+    var ccAttr = (tone !== "player" && u && u.owner) ? (' data-cc="' + natCode(u.owner) + '"') : "";
     var key = unitKey(u);
     var count = opts.count || u.count || u.qty || 1;
     var lvl = Math.max(1, Math.min(5, u.lvl || u.level || 1));
@@ -3612,7 +3672,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       ? (count + (en ? (count > 1 ? " UNITS" : " UNIT") : " PASUKAN"))
       : String((C && C.unitShortLabel ? C.unitShortLabel(u) : (u.type || ""))).toUpperCase();
     var cls = "ux tone-" + tone + " dom-" + (DOMAIN[key] || "ground") + (sel ? " sel" : "") + (show ? " lbl" : "") + (opts.cluster ? " cluster" : "");
-    return '<div class="' + cls + '">' +
+    return '<div class="' + cls + '"' + ccAttr + '>' +
       (show ? '<div class="ux-name">' + escHtml(name) + "</div>" : "") +
       '<div class="ux-badge">' + silSvg(key) +
       '<span class="ux-lvl">' + lvl + "</span>" +
@@ -3620,21 +3680,22 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       '<div class="ux-hp ' + hc + '"><i style="width:' + Math.round(hp * 100) + '%"></i></div></div>';
   }
 
-  function pin(type, group, label, size, cond) {
+  function pin(type, group, label, size, cond, nid) {
     var PMAP = { farm: "farm", sekolah: "school" };
+    var bits = toneBits(nid);
     var g = glyphSvg(PMAP[type] || type);
     if (!g) {
       var pal = group === "econ" ? econPal() : group === "fac" ? facPal() : poiPal();
       var typ = type in PATH ? type : (group === "econ" ? "port" : "shop");
       var w = size || 16;
-      var svg = icon(typ, { pal: pal, w: w, h: Math.round(w * 0.62), mine: true });
-      var cls0 = "poi-mark " + group + (cond && cond !== "intact" ? " is-" + cond : "");
+      var svg = icon(typ, { pal: pal, w: w, h: Math.round(w * 0.62), mine: bits.t === "player" });
+      var cls0 = "poi-mark " + group + " " + bits.cls + (cond && cond !== "intact" ? " is-" + cond : "");
       var tag0 = (cond === "damaged" || cond === "destroyed") ? '<span class="dmg-tag ' + cond + '"></span>' : "";
-      return '<div class="' + cls0 + '"><div class="unit-ico">' + svg + tag0 + "</div>" +
+      return '<div class="' + cls0 + '"' + bits.cc + '><div class="unit-ico">' + svg + tag0 + "</div>" +
         (label ? '<div class="unit-lbl">' + escHtml(label) + "</div>" : "") + "</div>";
     }
     var tag = (cond === "damaged" || cond === "destroyed") ? '<span class="dmg-tag ' + cond + '"></span>' : "";
-    return '<div class="poi2 ' + (group || "") + (cond && cond !== "intact" ? " is-" + cond : "") + '"><span class="poi2-dot">' + g + tag + "</span>" +
+    return '<div class="poi2 ' + (group || "") + " " + bits.cls + (cond && cond !== "intact" ? " is-" + cond : "") + '"' + bits.cc + '><span class="poi2-dot">' + g + tag + "</span>" +
       (label ? '<div class="unit-lbl">' + escHtml(label) + "</div>" : "") + "</div>";
   }
 
@@ -3693,6 +3754,9 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     icon: icon,
     unitHTML: unitHTML,
     factionTone: factionTone,
+    relTone: relTone,
+    natCode: natCode,
+    toneBits: toneBits,
     badgeSilhouette: badgeSilhouette,
     pin: pin,
     kindToIcon: kindToIcon,
@@ -5686,9 +5750,12 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
 
   function cityIconSpec(cityState, base) {
     var owner = cityState.owner;
-    var color = owner ? (owner === state.player ? playerColor() : nationColor(owner)) : "#8a96a0";
+    var bits = (window.BENTENG_ICONS && window.BENTENG_ICONS.toneBits)
+      ? window.BENTENG_ICONS.toneBits(owner || "")
+      : { cls: !owner ? "tone-neutral" : (owner === state.player ? "tone-player" : "tone-neutral"), cc: "" };
+    if (!owner) bits = { cls: "tone-neutral", cc: "" };
     var role = govRole(base);
-    var cls = "city-pin" + (owner ? "" : " unowned") + (cityState.kind === "outpost" ? " outpost" : "") +
+    var cls = "city-pin " + bits.cls + (owner ? "" : " unowned") + (cityState.kind === "outpost" ? " outpost" : "") +
       (selected && selected.type === "city" && selected.id === cityState.id ? " selected" : "") +
       (cityState.attacked ? " attacked" : "") + (cityState.irradiated > 0 ? " nuke" : "") +
       (role === "capital" ? " capital" : (role ? " seat" : ""));
@@ -5708,7 +5775,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
         window.BENTENG_FLAGS.svg(base.nation) + "</span>";
     }
     var mark = flag || '<div class="city-dot"></div>';
-    var html = '<div class="' + cls + '" style="color:' + color + '">' + mark +
+    var html = '<div class="' + cls + '"' + bits.cc + '>' + mark +
       (showName ? '<div class="city-name">' + cityDisplayName(base) + "</div>" : "") + "</div>";
     var iw = flag ? fw : 12, ih = flag ? fh : 12;
     return { html: html, iw: iw, ih: ih, key: html + "|" + iw + "x" + ih };
@@ -10270,11 +10337,24 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
     (arr || []).forEach(function (l) { try { map.removeLayer(l); } catch (e) {} });
     arr.length = 0;
   }
+  function nationAt(lat, lon, item) {
+    if (item && item.nation) return item.nation;
+    var H0 = window.__BENTENG_HOOKS;
+    if (H0 && H0.findStateAt && lat != null) {
+      var d = H0.findStateAt(lat, lon);
+      if (d && d.nation) {
+        if (item) item.nation = d.nation;
+        return d.nation;
+      }
+    }
+    return (item && item.nation) || "";
+  }
   function addPin(arr, lat, lon, typ, group, label, data, zOff) {
     var map = C.getMap();
     if (!map || !window.BENTENG_ICONS) return;
     var cond = data && data.cond;
-    var html = window.BENTENG_ICONS.pin(typ, group, label, 16, cond);
+    var nid = (data && data.nation) || nationAt(lat, lon, data && data.item);
+    var html = window.BENTENG_ICONS.pin(typ, group, label, 16, cond, nid);
     var ic = L.divIcon({ className: "", html: html, iconSize: [20, 18], iconAnchor: [10, 9] });
     var m = L.marker([lat, lon], { icon: ic, zIndexOffset: zOff || 200 });
     m.on("click", function (ev) {
@@ -10297,7 +10377,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
         var cond = run && H.conditionOf ? H.conditionOf(run.hp, run.maxHp) : (run && run.hp <= 0 ? "destroyed" : "intact");
         var label = showLbl ? it.n : "";
         if (run && run.repairLeft > 0 && C.fmtEta) label = (label ? label + " · " : "") + C.fmtEta(run.repairLeft);
-        addPin(infraLayers, it.lat, it.lon, it.typ, "econ", label, { kind: "infra", item: it, run: run, cond: cond }, 240);
+        addPin(infraLayers, it.lat, it.lon, it.typ, "econ", label, { kind: "infra", item: it, run: run, cond: cond, nation: nid }, 240);
       });
     });
   }
@@ -10529,6 +10609,7 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       var typ = classifyOsm(tags, name);
       if (!typ) return;
       var rec = { id: "osm-" + el.type + el.id, typ: typ.typ, n: name || typ.label, lat: lat, lon: lon, osm: true, group: typ.group, rev: typ.rev, emp: typ.emp };
+      rec.nation = nationAt(lat, lon, rec);
       out.push(rec);
     });
     return out;
@@ -16474,12 +16555,12 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       var it = itemOf(b.typ);
       if (!it) return;
       if (!showCiv && it.cat === "civ") return;
-      var col = C.nationColor ? C.nationColor(b.nation) : "#8a96a0";
       var mine = b.nation === s.player;
+      var bits = (window.BENTENG_ICONS && window.BENTENG_ICONS.toneBits) ? window.BENTENG_ICONS.toneBits(b.nation) : { cls: mine ? "tone-player" : "tone-neutral", cc: "" };
       var cond = b.left > 0 ? "building" : conditionOf(b.hp, b.maxHp);
       var eta = b.left > 0 ? fmtEta(b.left) : (b.repairLeft > 0 ? fmtEta(b.repairLeft) : "");
       var label = showLbl ? (nm(it) + (eta ? " · " + eta : (cond !== "intact" ? " · " + condLabel(cond) : ""))) : eta;
-      var html = '<div class="bld-mark' + (mine ? " mine" : "") + (b.left > 0 ? " building" : "") + (cond === "damaged" || cond === "destroyed" ? " is-" + cond : "") + '" style="color:' + col + '">' +
+      var html = '<div class="bld-mark ' + bits.cls + (mine ? " mine" : "") + (b.left > 0 ? " building" : "") + (cond === "damaged" || cond === "destroyed" ? " is-" + cond : "") + '"' + bits.cc + '>' +
         '<div class="bld-ico">' + ((window.BENTENG_ICONS && window.BENTENG_ICONS.lineIcon) ? window.BENTENG_ICONS.lineIcon(it.id) : it.ico) +
         (cond === "damaged" || cond === "destroyed" ? '<span class="dmg-tag ' + cond + '"></span>' : "") + "</div>" +
         (label ? '<div class="unit-lbl">' + label + "</div>" : "") + "</div>";
@@ -18665,13 +18746,13 @@ window.IKON_DATA = {"units":{"tank":"M4.5 23.6 L6.5 21 L58.5 21 L61.3 23.4 L58 2
       var I = window.BENTENG_ICONS;
       var icoId = typ === "dam" ? "dam" : typ === "bridge" ? "bridge" : typ === "power" ? "power" : typ === "water" ? "water" : typ === "refinery" ? "refinery" : "factory";
       var ico = (I && I.lineIcon) ? I.lineIcon(icoId) : "";
-      var col = st.hp <= 0 ? "#e5484d" : (st.hp < 60 ? "#f08a24" : "var(--gold, #d4b15a)");
+      var bits = (I && I.toneBits) ? I.toneBits(def.nation) : { cls: "tone-player", cc: "" };
       var showL = zoom >= 8 || typ === "bridge" || typ === "dam";
       if (zoom < 7 && typ !== "bridge" && typ !== "dam") showL = false;
       if (zoom < 6) showL = false;
       var name = en() ? (def.nEn || def.n) : def.n;
       var eta = (st.repairLeft > 0) ? (" " + fmtEta(st.repairLeft)) : "";
-      var html = '<div class="crit-mark' + (st.hp <= 0 ? " down" : "") + '" style="color:' + col + '"><div class="bld-ico">' + ico + "</div>" +
+      var html = '<div class="crit-mark ' + bits.cls + (st.hp <= 0 ? " down" : "") + (st.hp > 0 && st.hp < 60 ? " hurt" : "") + '"' + bits.cc + '><div class="bld-ico">' + ico + "</div>" +
         (showL ? '<div class="unit-lbl">' + name + (st.hp <= 0 ? " ✕" : "") + eta + "</div>" : "") + "</div>";
       seen[id] = 1;
       var c = critCache[id];
